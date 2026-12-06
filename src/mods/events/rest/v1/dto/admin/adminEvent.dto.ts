@@ -5,7 +5,7 @@ import { centavosToPesos } from '../../../../../../shared/money.js';
 // The admin shape the client mocks use (src/mocks/adminEvents.js): flat venue fields, pesos, blank
 // text as "", a blank instant as "", and numbers the server works out. Never sent: priceCentavos,
 // remaining, qrSecret or any stored id of another collection.
-// TODO(EBS-60): bookingCount (and each tier's booked from bookings) is 0 until bookings exist.
+// `bookingCount` and `gross` come from the confirmed bookings (frozen totals), not from the tiers.
 // TODO(EBS-67): refundedCount and refunded stay 0 / false until cancel and refunds exist.
 // TODO(EBS-68): each tier's enquiries is 0 until enquiries exist.
 
@@ -52,25 +52,30 @@ export function toAdminTier(tier: TierRecord) {
     };
 }
 
-// Capacity, sold and gross come from the tiers; an enquiry tier has no stock or price.
-// TODO(EBS-60): gross is the current tier price x sold, so a price edit after sales changes it;
-// use the booked totals once bookings exist.
-function totals(tiers: TierRecord[]): { capacity: number; sold: number; grossCentavos: number } {
+// What the confirmed bookings of the event add up to (the bookings service's `eventTotals`).
+// Gross is never worked out from the tier prices: a price edit after a sale must not change it.
+export interface AdminSales {
+    bookingCount: number;
+    grossCentavos: number;
+}
+
+const NO_SALES: AdminSales = { bookingCount: 0, grossCentavos: 0 };
+
+// Capacity and sold come from the tiers; an enquiry tier has no stock or price.
+function totals(tiers: TierRecord[]): { capacity: number; sold: number } {
     let capacity = 0;
     let sold = 0;
-    let grossCentavos = 0;
     for (const tier of tiers) {
         if (tier.type === 'enquire') continue;
         capacity += tier.quantity ?? 0;
         sold += tier.sold ?? 0;
-        grossCentavos += (tier.priceCentavos ?? 0) * (tier.sold ?? 0);
     }
-    return { capacity, sold, grossCentavos };
+    return { capacity, sold };
 }
 
-export function toAdminEvent(event: EventRecord, now: Date) {
+export function toAdminEvent(event: EventRecord, now: Date, sales: AdminSales = NO_SALES) {
     const tiers = [...(event.tiers ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const { capacity, sold, grossCentavos } = totals(tiers);
+    const { capacity, sold } = totals(tiers);
     const venue = event.venue ?? {};
     return {
         id: String(event._id),
@@ -110,9 +115,9 @@ export function toAdminEvent(event: EventRecord, now: Date) {
         salesStartAt: event.salesStartAt?.toISOString() ?? null,
         capacity,
         sold,
-        gross: centavosToPesos(grossCentavos),
+        gross: centavosToPesos(sales.grossCentavos),
         refunded: false,
-        bookingCount: 0,
+        bookingCount: sales.bookingCount,
         refundedCount: 0,
         createdAt: iso(event.createdAt),
         updatedAt: iso(event.updatedAt),

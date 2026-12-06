@@ -21,7 +21,7 @@ describe('toAdminEvent', () => {
         expect(typeof dto.venue).toBe('string');
     });
 
-    it('sends pesos, never centavos, and works out capacity, sold and gross', () => {
+    it('sends pesos, never centavos, and works out capacity and sold; gross is the booked total', () => {
         const dto = toAdminEvent(
             record({
                 tiers: [
@@ -47,9 +47,15 @@ describe('toAdminEvent', () => {
                 ],
             }),
             NOW,
+            { bookingCount: 3, grossCentavos: 10 * 150_050 + 2 * 500_000 },
         );
         expect(dto.tiers.map((t) => t.price)).toEqual([1500.5, 5000, null]);
-        expect(dto).toMatchObject({ capacity: 120, sold: 12, gross: 10 * 1500.5 + 2 * 5000 });
+        expect(dto).toMatchObject({
+            capacity: 120,
+            sold: 12,
+            gross: 10 * 1500.5 + 2 * 5000,
+            bookingCount: 3,
+        });
         expect(JSON.stringify(dto)).not.toMatch(/priceCentavos|remaining|"_id"/);
     });
 
@@ -92,7 +98,17 @@ describe('toAdminEvent', () => {
         });
     });
 
-    it('counts that need later tickets are 0: bookingCount, refundedCount, enquiries', () => {
+    it('gross is not the tier price x sold: an edited price leaves the booked gross as it was', () => {
+        const tiers = [buildTier({ id: 'ga', priceCentavos: 999_900, quantity: 100, sold: 10 })];
+        const dto = toAdminEvent(record({ tiers }), NOW, {
+            bookingCount: 2,
+            grossCentavos: 1_500_000,
+        });
+        expect(dto.gross).toBe(15_000);
+        expect(toAdminEvent(record({ tiers }), NOW).gross).toBe(0);
+    });
+
+    it('counts that need later tickets are 0: refundedCount, enquiries (bookingCount with no sales too)', () => {
         const dto = toAdminEvent(record(), NOW);
         expect(dto).toMatchObject({ bookingCount: 0, refundedCount: 0, refunded: false });
         expect(dto.tiers[0]?.enquiries).toBe(0);
