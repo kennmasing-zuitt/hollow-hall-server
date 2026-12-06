@@ -18,6 +18,26 @@ const DAY_SECONDS = 24 * 60 * 60;
 export const REQUIRED_INDEXES: readonly RequiredIndex[] = [
     { collection: 'users', name: 'email_1', key: { email: 1 }, unique: true },
 
+    // EBS-58, migration 0005: public list and search, filters, and one pick of the week.
+    {
+        collection: 'events',
+        name: 'status_1_visibility_1_startsAt_1',
+        key: { status: 1, visibility: 1, startsAt: 1 },
+    },
+    { collection: 'events', name: 'category_1_startsAt_1', key: { category: 1, startsAt: 1 } },
+    {
+        collection: 'events',
+        name: 'venue.city_1_startsAt_1',
+        key: { 'venue.city': 1, startsAt: 1 },
+    },
+    {
+        collection: 'events',
+        name: 'pick_1',
+        key: { pick: 1 },
+        unique: true,
+        partial: { pick: true },
+    },
+
     { collection: 'bookings', name: 'ref_1', key: { ref: 1 }, unique: true },
     {
         collection: 'bookings',

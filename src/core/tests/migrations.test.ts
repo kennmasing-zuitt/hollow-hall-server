@@ -21,6 +21,7 @@ const MIGRATION_FILES = [
     '0002-sessions-indexes.js',
     '0003-users-collection.js',
     '0004-password-resets-user-index.js',
+    '0005-events-indexes.js',
 ];
 
 const connections: mongoose.Connection[] = [];
@@ -193,6 +194,7 @@ describe('migrate down', () => {
         expect(await indexProblems(db)).toEqual([]);
 
         // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0005-events-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0004-password-resets-user-index.js']);
         expect(await migrateDown(downUri)).toEqual(['0003-users-collection.js']);
         expect(await migrateDown(downUri)).toEqual(['0002-sessions-indexes.js']);
