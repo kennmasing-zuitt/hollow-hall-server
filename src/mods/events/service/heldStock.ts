@@ -2,9 +2,17 @@ import type { ClientSession } from 'mongoose';
 import type { StockLine } from '../db/repository/index.js';
 import { eventsRepository } from '../db/repository/index.js';
 
-// Stock moves for holds (EBS-60). Both run in the caller's transaction and never open their
+// Stock moves for holds (EBS-60, EBS-61). Both run in the caller's transaction and never open their
 // own. A tier that is no longer on the event stops the whole transaction: stock is never
 // half moved.
+// Takes tickets for a hold. `false` means a tier is short or gone and nothing changed: the caller
+// answers 409 and aborts its transaction (statechart rule 2: never oversold).
+export const reserveStock = (
+    eventId: unknown,
+    lines: StockLine[],
+    session: ClientSession,
+): Promise<boolean> => eventsRepository.reserveStock(eventId, lines, session);
+
 export async function returnStock(
     eventId: unknown,
     lines: StockLine[],

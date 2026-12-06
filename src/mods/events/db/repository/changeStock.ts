@@ -38,6 +38,37 @@ async function incTiers(
     return result.matchedCount === 1;
 }
 
+// Takes tickets for a hold (statechart rules 1 and 2): one conditional `$inc` that matches only
+// while every named tier still has at least the wanted quantity, so `remaining` never goes below
+// 0 and the whole take is all-or-nothing. `false` means nothing changed (a tier is missing, is an
+// enquiry tier, or is short). The caller runs it in the hold's transaction.
+export async function reserveStock(
+    eventId: unknown,
+    lines: StockLine[],
+    session: ClientSession,
+): Promise<boolean> {
+    const perTier = new Map<string, number>();
+    for (const line of lines) perTier.set(line.tierId, (perTier.get(line.tierId) ?? 0) + line.qty);
+    if (perTier.size === 0) return true;
+
+    const inc: Record<string, number> = {};
+    const arrayFilters: Record<string, string>[] = [];
+    const conditions: Record<string, unknown>[] = [];
+    for (const [tierId, qty] of perTier) {
+        const name = `t${arrayFilters.length}`;
+        inc[`tiers.$[${name}].remaining`] = -qty;
+        arrayFilters.push({ [`${name}.id`]: tierId });
+        conditions.push({ tiers: { $elemMatch: { id: tierId, remaining: { $gte: qty } } } });
+    }
+
+    const result = await EventModel.updateOne(
+        { _id: eventId, $and: conditions },
+        { $inc: inc },
+        { session, arrayFilters },
+    );
+    return result.matchedCount === 1;
+}
+
 // A hold ended: its tickets go back to `remaining` (statechart rule 1). The caller runs it in
 // the same transaction as the hold's status change, so the stock comes back exactly once.
 export const returnStock = (
