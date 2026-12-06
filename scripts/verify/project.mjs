@@ -28,6 +28,7 @@ const SERVER_ENV = {
     LOOKUP_RATE_LIMIT_MAX: '10000',
     FORGOT_PASSWORD_EMAIL_LIMIT: '10000',
     FORGOT_PASSWORD_IP_LIMIT: '10000',
+    PHOTO_DIR: '.verify/photos', // profile photos (EBS-57); `up` empties it, relative to the repo root
 };
 const DB_NAME = 'hollow-hall-verify';
 
@@ -110,17 +111,29 @@ function dbCheck(mongoUri) {
 
 // ---------- the API ----------
 
+// The body is JSON (an object), multipart (FormData: fetch adds the boundary), or `{ raw,
+// contentType }` for a body sent as it is (a broken multipart one).
+function requestBody(body) {
+    if (body === undefined) return { payload: undefined, headers: {} };
+    if (body instanceof FormData) return { payload: body, headers: {} };
+    if (typeof body?.raw === 'string') {
+        return { payload: body.raw, headers: { 'Content-Type': body.contentType } };
+    }
+    return { payload: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } };
+}
+
 async function call(origin, method, path, body, headers = {}) {
+    const { payload, headers: bodyHeaders } = requestBody(body);
     const res = await fetch(new URL(path, origin), {
         method,
         headers: {
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...bodyHeaders,
             // The verify server runs on plain http behind no proxy. TRUST_PROXY=1 makes it believe
             // this header, so it sets the Secure session cookie (as it does behind the real proxy).
             'X-Forwarded-Proto': 'https',
             ...headers,
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: payload,
     });
     const text = await res.text();
     let json = null;
@@ -280,6 +293,36 @@ async function signInAs(browser, email, { admin = false } = {}) {
 
 const originOf = (state) => new URL(state.base).origin;
 
+// `--file <field>=<path>[;type=<mime>]`: a multipart body with that file (the path is relative to
+// the repo root). The type is sent as declared; the server reads the real type from the bytes.
+function fileBody(spec) {
+    const match = /^([^=;]+)=([^;]+)(?:;type=(.+))?$/.exec(String(spec));
+    if (!match) {
+        throw new VerifyError(
+            `Bad --file value: ${spec}`,
+            'Use --file <field>=<path>[;type=<mime>], e.g. --file photo=scripts/verify/fixtures/photo.png',
+        );
+    }
+    const [, field, path, type] = match;
+    const file = resolve(ROOT, path);
+    if (!existsSync(file))
+        throw new VerifyError(`No such file: ${path}`, 'Paths are relative to the repo root.');
+    const name = path.split('/').pop();
+    const mime =
+        type ??
+        (name.endsWith('.png')
+            ? 'image/png'
+            : name.endsWith('.jpg')
+              ? 'image/jpeg'
+              : 'application/octet-stream');
+    const form = new FormData();
+    form.append(field, new Blob([readFileSync(file)], { type: mime }), name);
+    return {
+        body: form,
+        shown: { file: { field, name, type: mime, bytes: readFileSync(file).length } },
+    };
+}
+
 function parseBody(raw) {
     if (raw === undefined) return undefined;
     try {
@@ -309,6 +352,14 @@ const LOG_SENTINELS = {
     emailStart: 'sentinel-ebs54-', // the e-mail address is this + a timestamp, so reruns do not collide
     name: 'SENTINEL-NAME-ebs54',
     lastName: 'SENTINEL-LAST-ebs55',
+    profileFirst: 'SENTINEL-PFIRST-ebs57',
+    profileLast: 'SENTINEL-PLAST-ebs57',
+    mobile: '0917-555-7357', // as typed
+    mobileStored: '+639175557357', // as stored
+    badMobile: 'SENTINEL-BADMOBILE-ebs57',
+    city: 'SENTINEL-CITY-ebs57',
+    photoName: 'SENTINEL-FILE-ebs57.png',
+    photoBytes: 'SENTINEL-BYTES-ebs57',
 };
 // The cookie rides next to the real session cookie (an unknown cookie name is ignored); the CSRF
 // token sentinel is sent in a rejected write, because a real write needs the real token.
@@ -387,6 +438,10 @@ function loggingChecks(state, ctx = {}) {
         'POST /api/v1/auth/sign-in 200',
         'POST /api/v1/auth/sign-in 401',
         'GET (unmatched) 404',
+        'PATCH /api/v1/account/profile 200',
+        'PATCH /api/v1/account/profile 422',
+        'POST /api/v1/account/profile/photo 200',
+        'POST /api/v1/account/profile/photo 422',
     ]) {
         add(`log has the line "${wanted}"`, routes.includes(wanted), routes.join(' | '));
     }
@@ -433,6 +488,36 @@ const hasNewSession = (res, ctx) => {
         ctx.browser.sid !== ctx.sidBefore
     );
 };
+const PROFILE = '/api/v1/account/profile';
+const PROFILE_V2 = '/api/v2/account/profile';
+const PHOTO = '/api/v1/account/profile/photo';
+const PHOTO_V2 = '/api/v2/account/profile/photo';
+const PHOTO_TYPE_MESSAGE = 'Use a JPG or PNG photo.';
+const FIXTURES = join(ROOT, 'scripts', 'verify', 'fixtures');
+const PHOTO_DIR = join(ROOT, '.verify', 'photos'); // SERVER_ENV.PHOTO_DIR, as the server resolves it
+const PROFILE_KEYS = 'city,email,firstName,lastName,memberSince,mobile';
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// A multipart body with one file part (a fixture, or the given bytes) in the given field
+function photoForm({ fixture = 'photo.png', bytes, field = 'photo', name = fixture } = {}) {
+    const data = bytes ?? readFileSync(join(FIXTURES, fixture));
+    const form = new FormData();
+    form.append(field, new Blob([data], { type: 'image/png' }), name);
+    return form;
+}
+const photoFiles = () => (existsSync(PHOTO_DIR) ? readdirSync(PHOTO_DIR).sort() : []);
+const userDoc = (email) => withVerifyDb((db) => db.collection('users').findOne({ email }));
+// Photos in the folder must be exactly the ones some user points at: no orphan, no missing file
+const photosMatchUsers = () =>
+    withVerifyDb((db) => db.collection('users').distinct('photoUrl')).then(
+        (keys) => JSON.stringify(keys.filter(Boolean).sort()) === JSON.stringify(photoFiles()),
+    );
+const isProfile = (b, expected = {}) =>
+    Object.keys(b?.profile ?? {})
+        .sort()
+        .join() === PROFILE_KEYS &&
+    Object.entries(expected).every(([key, value]) => b.profile[key] === value) &&
+    !/password|hash|role|photo/i.test(JSON.stringify(b.profile));
 export const FLOWS = {
     smoke: {
         about: 'Health, lookup 200/422/403, register 201/409/422 (session started, role, names, password bytes), API versions (v2 fallback, unsupported), the shared error shapes, and the removed routes',
@@ -1358,6 +1443,346 @@ export const FLOWS = {
             },
         ],
     },
+    profile: {
+        about: 'Own profile and photo: register, read (mobile and city ""), update (names trimmed, mobile stored +639, city in address.city, user.name recomputed), 422 for names, mobile and overposting (email, role, password), clearing, CSRF 403, anonymous 401, photo 200 (png, jpg, old file removed, no orphan), 422 (text named .png, wrong field, over 5 MB, no file), broken multipart 400, v2 twins',
+        steps: [
+            {
+                name: 'register a new user: 201',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => {
+                    ctx.visitor = new Browser(ctx.browser.origin);
+                    ctx.email = `verify-profile-${Date.now()}@example.com`;
+                    return [
+                        'POST',
+                        REGISTER,
+                        {
+                            firstName: 'Verify',
+                            lastName: 'User',
+                            email: ctx.email,
+                            password: PASSWORD,
+                        },
+                    ];
+                },
+                status: 201,
+                check: (b, ctx) => isNewUser(b, ctx.email),
+            },
+            {
+                name: 'read the profile: 200 { profile } with six keys, mobile and city ""',
+                route: 'GET /api/v1/account/profile',
+                request: () => ['GET', PROFILE],
+                status: 200,
+                check: (b, ctx, res) =>
+                    isProfile(b, {
+                        firstName: 'Verify',
+                        lastName: 'User',
+                        email: ctx.email,
+                        mobile: '',
+                        city: '',
+                    }) &&
+                    !Number.isNaN(Date.parse(b.profile.memberSince)) &&
+                    res.headers.get('cache-control') === 'no-store',
+            },
+            {
+                name: 'update: 200 { profile, user }, names trimmed, mobile +639175550142, city kept, user.name recomputed',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    PROFILE,
+                    {
+                        firstName: ' Ana ',
+                        lastName: 'Cruz',
+                        mobile: '0917-555 0142',
+                        city: ' Makati City ',
+                    },
+                ],
+                status: 200,
+                check: (b, ctx) => {
+                    ctx.saved = JSON.stringify(b?.profile);
+                    return (
+                        Object.keys(b ?? {})
+                            .sort()
+                            .join() === 'profile,user' &&
+                        isProfile(b, {
+                            firstName: 'Ana',
+                            lastName: 'Cruz',
+                            email: ctx.email,
+                            mobile: '+639175550142',
+                            city: 'Makati City',
+                        }) &&
+                        Object.keys(b.user).sort().join() === 'email,id,name,role' &&
+                        b.user.name === 'Ana Cruz' &&
+                        b.user.role === 'customer'
+                    );
+                },
+            },
+            {
+                name: 'read again: the same profile as the update returned',
+                route: 'GET /api/v1/account/profile',
+                request: () => ['GET', PROFILE],
+                status: 200,
+                check: (b, ctx) => JSON.stringify(b?.profile) === ctx.saved,
+            },
+            {
+                name: 'the stored user: mobile +639..., address.city, no name or flat city, updatedAt moved',
+                route: null,
+                custom: async (ctx) => {
+                    const doc = await userDoc(ctx.email);
+                    return {
+                        ok:
+                            doc?.mobile === '+639175550142' &&
+                            doc?.address?.city === 'Makati City' &&
+                            !('name' in doc) &&
+                            !('city' in doc) &&
+                            doc.updatedAt > doc.createdAt,
+                        detail: JSON.stringify({ mobile: doc?.mobile, address: doc?.address }),
+                    };
+                },
+            },
+            {
+                name: 'empty first name: 422 errors.firstName',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => ['PATCH', PROFILE, { firstName: '', lastName: 'Cruz' }],
+                status: 422,
+                check: (b) => Object.keys(b?.errors ?? {}).join() === 'firstName',
+            },
+            {
+                name: 'a landline as mobile: 422 errors.mobile',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    PROFILE,
+                    { firstName: 'Ana', lastName: 'Cruz', mobile: '02 8123 4567' },
+                ],
+                status: 422,
+                check: (b) => Object.keys(b?.errors ?? {}).join() === 'mobile',
+            },
+            {
+                name: 'overposting email, role and password: 422, each key named',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    PROFILE,
+                    {
+                        firstName: 'Ana',
+                        lastName: 'Cruz',
+                        email: 'x@example.com',
+                        role: 'admin',
+                        password: 'Password999!',
+                    },
+                ],
+                status: 422,
+                check: (b) =>
+                    Object.keys(b?.errors ?? {})
+                        .sort()
+                        .join() === 'email,password,role' &&
+                    Object.values(b.errors).every((m) => m === 'This field cannot be changed.'),
+            },
+            {
+                name: 'after the overposting: the stored email, role and password hash are unchanged',
+                route: null,
+                custom: async (ctx) => {
+                    const doc = await userDoc(ctx.email);
+                    return {
+                        ok:
+                            doc?.email === ctx.email &&
+                            doc?.role === 'customer' &&
+                            doc?.firstName === 'Ana' &&
+                            /^\$2[aby]\$/.test(doc?.passwordHash ?? ''),
+                    };
+                },
+            },
+            {
+                name: 'blank mobile and city clear them: 200, "" in the profile',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    PROFILE,
+                    { firstName: 'Ana', lastName: 'Cruz', mobile: '', city: '' },
+                ],
+                status: 200,
+                check: (b) => isProfile(b, { mobile: '', city: '' }),
+            },
+            {
+                name: 'the cleared fields are gone from the stored user',
+                route: null,
+                custom: async (ctx) => {
+                    const doc = await userDoc(ctx.email);
+                    return { ok: !('mobile' in doc) && !('city' in (doc.address ?? {})) };
+                },
+            },
+            {
+                name: 'update with no CSRF token: 403',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    PROFILE,
+                    { firstName: 'Changed', lastName: 'Cruz' },
+                    {},
+                    { csrf: 'none' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'update with no session: 401',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    PROFILE,
+                    { firstName: 'Anon', lastName: 'User' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'read with no session: 401',
+                route: 'GET /api/v1/account/profile',
+                request: () => ['GET', PROFILE, undefined, {}, { browser: 'visitor' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'upload a PNG: 200 { ok: true }, the stored key names a file with the same bytes',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, photoForm({ fixture: 'photo.png' })],
+                status: 200,
+                check: (b) => b?.ok === true && Object.keys(b).join() === 'ok',
+            },
+            {
+                name: 'the PNG is on disk under its stored key (a random name, not the client file name)',
+                route: null,
+                custom: async (ctx) => {
+                    const key = (await userDoc(ctx.email))?.photoUrl;
+                    ctx.firstKey = key;
+                    const same =
+                        /^[a-f0-9]{32}\.png$/.test(key ?? '') &&
+                        readFileSync(join(PHOTO_DIR, key)).equals(
+                            readFileSync(join(FIXTURES, 'photo.png')),
+                        );
+                    return { ok: same && (await photosMatchUsers()), detail: `key ${key}` };
+                },
+            },
+            {
+                name: 'upload a JPEG: 200, the old file is removed and no file is left over',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, photoForm({ fixture: 'photo.jpg' })],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+            {
+                name: 'one file now: the JPEG under the new key, the PNG gone',
+                route: null,
+                custom: async (ctx) => {
+                    const key = (await userDoc(ctx.email))?.photoUrl;
+                    ctx.secondKey = key;
+                    return {
+                        ok:
+                            /^[a-f0-9]{32}\.jpg$/.test(key ?? '') &&
+                            key !== ctx.firstKey &&
+                            !photoFiles().includes(ctx.firstKey) &&
+                            (await photosMatchUsers()),
+                        detail: `files ${photoFiles().length}`,
+                    };
+                },
+            },
+            {
+                name: 'a text file named .png that says image/png: 422',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, photoForm({ fixture: 'fake.png' })],
+                status: 422,
+                check: (b) =>
+                    b?.message === PHOTO_TYPE_MESSAGE && b?.errors?.photo === PHOTO_TYPE_MESSAGE,
+            },
+            {
+                name: 'the wrong field name (avatar): 422',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, photoForm({ field: 'avatar' })],
+                status: 422,
+                check: (b) => typeof b?.errors?.photo === 'string',
+            },
+            {
+                name: '5 MB + 1 byte: 422 "over 5 MB"',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => [
+                    'POST',
+                    PHOTO,
+                    photoForm({
+                        bytes: Buffer.concat([PNG_SIGNATURE, Buffer.alloc(5 * 1024 * 1024)]),
+                        name: 'big.png',
+                    }),
+                ],
+                status: 422,
+                check: (b) => b?.errors?.photo === 'That photo is over 5 MB.',
+            },
+            {
+                name: 'a JSON body and no file: 422',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, {}],
+                status: 422,
+                check: (b) => b?.errors?.photo === 'Choose a photo to upload.',
+            },
+            {
+                name: 'a multipart body cut off before the closing boundary: 400',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => [
+                    'POST',
+                    PHOTO,
+                    {
+                        raw: '--xyz\r\nContent-Disposition: form-data; name="photo"; filename="a.png"\r\nContent-Type: image/png\r\n\r\nabc',
+                        contentType: 'multipart/form-data; boundary=xyz',
+                    },
+                ],
+                status: 400,
+                check: (b) => b?.message === 'Bad request.',
+            },
+            {
+                name: 'upload with no CSRF token: 403',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, photoForm(), {}, { csrf: 'none' }],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'upload with no session: 401',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => ['POST', PHOTO, photoForm(), {}, { browser: 'visitor' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'after every rejected upload the photo is still the JPEG and no file is left over',
+                route: null,
+                custom: async (ctx) => ({
+                    ok:
+                        (await userDoc(ctx.email))?.photoUrl === ctx.secondKey &&
+                        (await photosMatchUsers()),
+                }),
+            },
+            {
+                name: 'v2 twin of the profile read: 200',
+                route: 'GET /api/v2/account/profile',
+                request: () => ['GET', PROFILE_V2],
+                status: 200,
+                check: (b, ctx) => isProfile(b, { email: ctx.email }),
+            },
+            {
+                name: 'v2 twin of the update: 200',
+                route: 'PATCH /api/v2/account/profile',
+                request: () => ['PATCH', PROFILE_V2, { firstName: 'Ana', lastName: 'Reyes' }],
+                status: 200,
+                check: (b) => b?.user?.name === 'Ana Reyes',
+            },
+            {
+                name: 'v2 twin of the photo upload: 200',
+                route: 'POST /api/v2/account/profile/photo',
+                request: () => ['POST', PHOTO_V2, photoForm({ fixture: 'photo.png' })],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+        ],
+    },
     logging: {
         about: 'Sentinel secrets in the URL, headers and body, then the server log is read: none of them is there, and every request line has requestId, method, route, status, durationMs',
         after: (state, ctx) => loggingChecks(state, ctx),
@@ -1510,6 +1935,74 @@ export const FLOWS = {
                     ctx.signInToken = ctx.browser.token;
                     return b?.user?.email === ctx.email;
                 },
+            },
+            {
+                name: 'update the profile with sentinel names, mobile and city (and sentinels in query and headers): 200',
+                route: 'PATCH /api/v1/account/profile',
+                request: () => [
+                    'PATCH',
+                    `${PROFILE}?token=${LOG_SENTINELS.query}`,
+                    {
+                        firstName: LOG_SENTINELS.profileFirst,
+                        lastName: LOG_SENTINELS.profileLast,
+                        mobile: LOG_SENTINELS.mobile,
+                        city: LOG_SENTINELS.city,
+                    },
+                    LOG_HEADERS,
+                ],
+                status: 200,
+                check: (b) => b?.profile?.mobile === LOG_SENTINELS.mobileStored,
+            },
+            {
+                name: 'update the profile with a bad sentinel mobile and an overposted email: 422',
+                route: 'PATCH /api/v1/account/profile',
+                request: (ctx) => [
+                    'PATCH',
+                    PROFILE,
+                    {
+                        firstName: LOG_SENTINELS.profileFirst,
+                        lastName: '',
+                        mobile: LOG_SENTINELS.badMobile,
+                        city: LOG_SENTINELS.city,
+                        email: ctx.email,
+                    },
+                    LOG_HEADERS,
+                ],
+                status: 422,
+                check: (b) => typeof b?.errors?.mobile === 'string',
+            },
+            {
+                name: 'upload a photo whose file name and bytes carry sentinels: 200',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => [
+                    'POST',
+                    PHOTO,
+                    photoForm({
+                        bytes: Buffer.concat([
+                            PNG_SIGNATURE,
+                            Buffer.from(LOG_SENTINELS.photoBytes),
+                        ]),
+                        name: LOG_SENTINELS.photoName,
+                    }),
+                    LOG_HEADERS,
+                ],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+            {
+                name: 'upload a text file with the sentinel file name: 422',
+                route: 'POST /api/v1/account/profile/photo',
+                request: () => [
+                    'POST',
+                    PHOTO,
+                    photoForm({
+                        bytes: Buffer.from(LOG_SENTINELS.photoBytes),
+                        name: LOG_SENTINELS.photoName,
+                    }),
+                    LOG_HEADERS,
+                ],
+                status: 422,
+                check: (b) => b?.errors?.photo === PHOTO_TYPE_MESSAGE,
             },
             {
                 name: 'sign in with a wrong sentinel password: 401',
@@ -1693,7 +2186,7 @@ export default {
     defaultWidths: '1440',
     help: [
         'up [--no-build]                    also starts a private MongoDB replica set (rs0) for this instance',
-        'api <METHOD> <path> [json] [--expect <status>] [--jar <name>] [--fresh] [--csrf none|stale|<value>] [--origin <url>]',
+        'api <METHOD> <path> [json] [--expect <status>] [--jar <name>] [--fresh] [--csrf none|stale|<value>] [--origin <url>] [--file <field>=<path>[;type=<mime>]]',
         '                                   call the running API with a cookie jar; a write first fetches the CSRF token; logged to the evidence folder',
         'sign-in-as <email> [--admin] [--jar <name>]   put a user and a session in the verify database and the signed cookie in the jar',
         'flow <name> | flow --list          run a whole API journey; results go to the evidence folder',
@@ -1754,6 +2247,7 @@ export default {
         const dbPath = join(instance.dir, 'mongo');
         rmSync(dbPath, { recursive: true, force: true });
         mkdirSync(dbPath, { recursive: true });
+        rmSync(join(instance.dir, 'photos'), { recursive: true, force: true }); // new database, no photos
         const mongoUri = `mongodb://127.0.0.1:${dbPort}/${DB_NAME}?replicaSet=rs0`;
         const proc = instance.start(
             'app',
@@ -1866,6 +2360,12 @@ export default {
             ok: lookup.status === 422 && typeof lookup.body?.errors?.email === 'string',
             detail: `POST /api/v1/auth/lookup {} -> HTTP ${lookup.status}`,
         });
+        const profile = await browser.request('GET', '/api/v1/account/profile');
+        checks.push({
+            check: 'account module mounted (profile is 401 signed out)',
+            ok: profile.status === 401,
+            detail: `GET /api/v1/account/profile -> HTTP ${profile.status}`,
+        });
         const me = await browser.request('GET', '/api/v1/auth/me');
         const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');
         checks.push({
@@ -1900,16 +2400,20 @@ export default {
             const browser = new Browser(originOf(state), jarFile);
             const csrf = args.csrf === undefined || args.csrf === true ? 'auto' : String(args.csrf);
             const origin = typeof args.origin === 'string' ? args.origin : undefined;
-            const res = await browser.request(method.toUpperCase(), path, parseBody(raw), {
-                csrf,
-                origin,
-            });
+            const upload = args.file === undefined ? null : fileBody(args.file);
+            const res = await browser.request(
+                method.toUpperCase(),
+                path,
+                upload ? upload.body : parseBody(raw),
+                { csrf, origin },
+            );
             const expect = args.expect === undefined ? null : Number(args.expect);
             const shown = redactedResponse(res);
             const entry = {
                 at: new Date().toISOString(),
                 request: `${method.toUpperCase()} ${path}`,
-                body: parseBody(raw),
+                body: upload ? undefined : parseBody(raw),
+                ...(upload ? upload.shown : {}),
                 jar: jarName,
                 csrf: SAFE_METHODS.has(method.toUpperCase())
                     ? undefined

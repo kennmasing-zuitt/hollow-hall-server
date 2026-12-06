@@ -12,7 +12,7 @@ Routes: `POST /api/v1/auth/register`
 - 201 `{ "user": { "id", "name", "email", "role" } }` with `Cache-Control: no-store`. The response never has the password or its hash. Register starts the session (`startUserSession`): a new `hh.sid` replaces the anonymous one and the CSRF token rotates (the client calls `GET /auth/csrf` before its next write).
 - 409 `{ "message", "errors": { "email": "An account with this email already exists." } }` when the email exists (also in another case or with spaces). The service also turns a MongoDB duplicate-key error (two sign-ups at once) into the same 409. No session is started.
 - 422 `{ "message": "Check the highlighted fields.", "errors": { ... } }` for bad input, naming each bad field.
-- Mobile (`+639XXXXXXXXX`, `normalizePhMobile` in `src/mods/users/db/mobile.ts`), `address.city` and `photoUrl` are in the stored shape only: no route sets them yet (profile ticket EBS-57).
+- Mobile (`+639XXXXXXXXX`, `normalizePhMobile` in `src/mods/users/db/mobile.ts`), `address.city` and `photoUrl` are set by the profile routes ([Own profile and photo](account-profile.md), EBS-57); register does not take them.
 - Administrators: no HTTP route can grant admin. The person registers normally, then an operator with database access runs `npm run admin:grant -- --email <email>` (`--revoke` makes the user a customer again). It refuses an unknown email and a missing `--email`, and logs only the user id. The role is read from the database on every request, so open sessions follow it at once.
 - Migration `0003-users-collection.js` moves a legacy `User` collection (`name`, `password`, `roles`) into `users`: `name` is split at its last space; a one-word name stops the migration and lists the `_id` values. `down` copies back.
 
