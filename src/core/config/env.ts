@@ -1,6 +1,6 @@
 import { bool, cleanEnv, email, num, port, str } from 'envalid';
 import { namesOnlyReporter } from './utils/reporter.js';
-import { commaList, mongoUri, secret } from './utils/validators.js';
+import { commaList, mongoUri, nonEmptyStr, secret } from './utils/validators.js';
 
 export const env = cleanEnv(
     process.env,
@@ -30,11 +30,11 @@ export const env = cleanEnv(
         // Email (EBS-72). Plain SMTP; changing provider means changing SMTP_* only. In development,
         // test and verify the defaults point at a local mail catcher (Mailpit style, port 1025).
         EMAIL_TRANSPORT: str({ choices: ['smtp'], default: 'smtp' }),
-        SMTP_HOST: str({ devDefault: 'localhost' }),
+        SMTP_HOST: nonEmptyStr({ devDefault: 'localhost' }),
         SMTP_PORT: port({ default: 587, devDefault: 1025 }),
         SMTP_SECURE: bool({ default: false }),
-        SMTP_USER: str({ devDefault: '' }),
-        SMTP_PASS: str({ devDefault: '' }),
+        SMTP_USER: nonEmptyStr({ devDefault: '' }),
+        SMTP_PASS: nonEmptyStr({ devDefault: '' }),
         // TODO(EBS-72): Kenneth adds SPF and DKIM DNS records for hollowhall.masings.com (from the
         // chosen SMTP relay) before real mail leaves this address.
         EMAIL_FROM: email({ default: 'no-reply@hollowhall.masings.com' }),

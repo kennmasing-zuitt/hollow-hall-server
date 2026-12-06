@@ -62,6 +62,19 @@ describe('email settings at boot (production)', () => {
         expect(`${out.stdout}${out.stderr}`).not.toContain('SENTINEL');
     });
 
+    it.each(['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'])(
+        'stops and names %s when it is empty or blank, without printing any value',
+        async (name) => {
+            for (const value of ['', '   ']) {
+                const out = await load({ [name]: value });
+
+                expect(out.code).toBe(1);
+                expect(out.stderr).toContain(name);
+                expect(`${out.stdout}${out.stderr}`).not.toContain('SENTINEL');
+            }
+        },
+    );
+
     it('stops when the host is missing', async () => {
         const out = await load({ SMTP_HOST: undefined });
 
