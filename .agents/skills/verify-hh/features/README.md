@@ -12,4 +12,6 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 
 Not a route: [Database readiness, migrations and test database](database.md) (EBS-53). `up` runs the migrations, `doctor` checks them, and `down` shows the close order in the server log.
 
+Not a route: [Email foundation](email.md) (EBS-72). The one helper for the three product emails, tested against an in-process mail catcher.
+
 Removed in EBS-52: `GET /api/v1/users` and the `_example` routes. `flow smoke` checks that both give 404. Error shapes shared by every route are in [Errors](errors.md). What the server may write to its log (request line, redaction, the `captureLogs` release gate) is in [Safe logging](logging.md). How `/api/v1` and `/api/v2` are mounted is in [API versioning](api-versioning.md): every `/api/v1` route has a `/api/v2` twin until a module gets its own v2 router, and map-check lists both.
