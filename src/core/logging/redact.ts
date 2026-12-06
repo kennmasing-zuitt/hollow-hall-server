@@ -43,6 +43,9 @@ const SENSITIVE_KEYS = new Set([
     'firstname',
     'lastname',
     'address',
+    'smtppass',
+    'pass',
+    'reseturl',
 ]);
 
 // Whole payloads: never walked, because one field inside can be a secret nobody listed.

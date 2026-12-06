@@ -92,6 +92,10 @@ describe('seed script', () => {
         LOG_LEVEL: 'info',
         JWT_SECRET: 'seed-test-only-secret-0123456789abcdef0123',
         CORS_ORIGINS: 'http://localhost:5173',
+        // required in production (EBS-72)
+        SMTP_HOST: 'smtp.test',
+        SMTP_USER: 'seed-test-user',
+        SMTP_PASS: 'seed-test-pass',
     };
     const seed = (args: string[], env: Record<string, string>) =>
         run(process.execPath, ['--import', 'tsx', 'src/scripts/seed.ts', ...args], {
