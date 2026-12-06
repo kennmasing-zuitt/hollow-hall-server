@@ -50,6 +50,14 @@ Vitest and Supertest. Each run creates its own database `hollow-hall-test-<id>` 
 
 `npm run verify -- up` builds the API and starts it on a private MongoDB replica set. Then `doctor`, `api <METHOD> <path> [json] --expect <status>`, `flow smoke`, `map-check`, `down`. Details: `.agents/skills/verify-hh/SKILL.md`. The shared core also starts headless Chrome, so it needs `CHROME_BIN` or a Playwright Chromium under `~/.cache/ms-playwright`.
 
+## Commits, PRs and releases
+
+Pull requests are squash-merged only: the PR title becomes the commit on `main`, so it must be a Conventional Commit that ends with the Jira key, for example `feat(auth): cookie sign-in (EBS-51)`. Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`. The scope is optional, and a title like `feat(EBS-52): ...` also passes. The `PR title` workflow (`scripts/ci/check-pr-title.mjs`) fails a PR whose title does not match.
+
+`release-please` runs on every push to `main` (`.github/workflows/release-please.yml`, settings in `release-please-config.json` and `.release-please-manifest.json`). It keeps one release PR open that bumps `package.json` and `package-lock.json` and writes `CHANGELOG.md`. Merging that PR creates the tag `vX.Y.Z` and the GitHub release. It builds, publishes and deploys nothing. `feat` bumps the minor version, `fix` and `perf` bump the patch version, and a `!` after the type (or a `BREAKING CHANGE:` footer) bumps the major version. `ci`, `docs`, `test`, `chore`, `refactor`, `build` and `style` do not bump it. Only commits after `bootstrap-sha` count: older free-form merge commits are ignored.
+
+The release PR is opened with the default `GITHUB_TOKEN`, so CI and the title check do not run on it. `ci.yml` still runs on `main` after it merges. If CI or the title check ever become required status checks, the release PR cannot merge: then create a fine-grained token or GitHub App token, store it as `RELEASE_PLEASE_TOKEN`, and pass it as `token:` in the workflow (TODO(EBS-71)).
+
 ## Layout
 
 `src/mods/<domain>/` holds one domain: `db/`, `service/`, `rest/v1/`, `tests/`. `src/mods/_example/` is a template for new modules: it is not mounted in the app, and its tests mount it themselves. Modules are registered in `src/mods/index.ts`.

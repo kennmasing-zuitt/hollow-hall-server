@@ -1,0 +1,23 @@
+name: Release Please
+on:
+    push:
+        branches: [main]
+
+# Opens or updates the release PR; when that PR is merged, tags the release and creates the
+# GitHub release. It builds, publishes and deploys nothing.
+permissions:
+    contents: write
+    pull-requests: write
+
+concurrency:
+    group: release-please
+    cancel-in-progress: false
+
+jobs:
+    release-please:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: googleapis/release-please-action@v4
+              with:
+                  config-file: release-please-config.json
+                  manifest-file: .release-please-manifest.json
