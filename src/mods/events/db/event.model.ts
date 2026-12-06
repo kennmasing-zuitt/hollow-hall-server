@@ -128,7 +128,7 @@ export const EventSchema = new Schema(
         headliner: { type: String, trim: true, maxlength: 80 },
         presentedBy: { type: String, trim: true, maxlength: 120 },
         description: { type: String, trim: true, maxlength: 200 },
-        startsAt: { type: Date, required: isPublished },
+        startsAt: { type: Date, required: [isPublished, 'Set the start time.'] },
         // Public `doorsAt`
         gatesAt: { type: Date },
         doorsLabel: { type: String, trim: true, maxlength: 40 },

@@ -199,12 +199,8 @@ describe('PATCH /admin/events/:id', () => {
             .patch(ADMIN_EVENTS_URLS.byId(id))
             .send({ title: '', venue: '', city: '', startsAt: null })
             .expect(422);
-        expect(Object.keys(res.body.errors).sort()).toEqual([
-            'startsAt',
-            'title',
-            'venue.city',
-            'venue.label',
-        ]);
+        expect(Object.keys(res.body.errors).sort()).toEqual(['city', 'startsAt', 'title', 'venue']);
+        expect(res.body.errors.startsAt).toBe('Set the start time.');
         expect(await stored(id)).toMatchObject({
             title: 'Verify Night',
             venue: { label: 'Hall A, Manila' },
@@ -222,5 +218,66 @@ describe('PATCH /admin/events/:id', () => {
             .patch(ADMIN_EVENTS_URLS.byId(String(draft.id)))
             .send({ title: 5 })
             .expect(422);
+    });
+
+    describe('time rules on a published event', () => {
+        const hours = (date: Date, n: number): string =>
+            new Date(date.getTime() + n * 60 * 60 * 1000).toISOString();
+
+        it('refuses a new start that is not after the doors, and keeps the stored event', async () => {
+            const admin = await adminClient();
+            const published = await createPublished(admin);
+            const id = String(published.id);
+            const before = await stored(id);
+            const gatesAt = before?.gatesAt as Date;
+            const res = await admin
+                .patch(ADMIN_EVENTS_URLS.byId(id))
+                .send({ startsAt: hours(gatesAt, -1) })
+                .expect(422);
+            expect(res.body.errors.gatesAt).toBe('Gates must open before the event starts.');
+            expect(await stored(id)).toEqual(before);
+        });
+
+        it('refuses a new start that is before a tier sales end, and keeps the stored event', async () => {
+            const admin = await adminClient();
+            const published = await createPublished(admin);
+            const id = String(published.id);
+            const startsAt = (await stored(id))?.startsAt as Date;
+            await admin
+                .patch(ADMIN_EVENTS_URLS.byId(id))
+                .send({
+                    tiers: [
+                        {
+                            id: 'ga',
+                            name: 'GA',
+                            type: 'ga',
+                            price: 1500,
+                            quantity: 100,
+                            salesEndAt: hours(startsAt, -1),
+                        },
+                    ],
+                })
+                .expect(200);
+            const before = await stored(id);
+            const res = await admin
+                .patch(ADMIN_EVENTS_URLS.byId(id))
+                .send({ startsAt: hours(startsAt, -90 / 60) })
+                .expect(422);
+            expect(res.body.errors['tiers.0.salesEndAt']).toBe(
+                'Sales must end before the event starts.',
+            );
+            expect(await stored(id)).toEqual(before);
+        });
+
+        it('accepts a later start', async () => {
+            const admin = await adminClient();
+            const published = await createPublished(admin);
+            const id = String(published.id);
+            const startsAt = (await stored(id))?.startsAt as Date;
+            await admin
+                .patch(ADMIN_EVENTS_URLS.byId(id))
+                .send({ startsAt: hours(startsAt, 5) })
+                .expect(200);
+        });
     });
 });

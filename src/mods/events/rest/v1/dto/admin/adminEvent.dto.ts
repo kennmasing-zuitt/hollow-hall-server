@@ -53,6 +53,8 @@ export function toAdminTier(tier: TierRecord) {
 }
 
 // Capacity, sold and gross come from the tiers; an enquiry tier has no stock or price.
+// TODO(EBS-60): gross is the current tier price x sold, so a price edit after sales changes it;
+// use the booked totals once bookings exist.
 function totals(tiers: TierRecord[]): { capacity: number; sold: number; grossCentavos: number } {
     let capacity = 0;
     let sold = 0;

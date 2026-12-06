@@ -460,6 +460,32 @@ export function adminEventsFlow({ withVerifyDb, signInAs, Browser }) {
                 (b) => b?.event?.status === 'on_sale',
             ),
             step(
+                'PATCH the published event with no tiers: 422 errors.tiers',
+                `PATCH ${BASE}/:id`,
+                (ctx) => [
+                    'PATCH',
+                    `${BASE}/${ctx.draftId}`,
+                    { tiers: [] },
+                    {},
+                    { browser: 'admin' },
+                ],
+                422,
+                (b) => validation(b, 'tiers'),
+            ),
+            step(
+                'PATCH the published event to start before its doors: 422 errors.gatesAt',
+                `PATCH ${BASE}/:id`,
+                (ctx) => [
+                    'PATCH',
+                    `${BASE}/${ctx.draftId}`,
+                    { startsAt: HOURS_BEFORE(30, 3) },
+                    {},
+                    { browser: 'admin' },
+                ],
+                422,
+                (b) => validation(b, 'gatesAt'),
+            ),
+            step(
                 'publish a cancelled event: 409',
                 `POST ${BASE}/:id/publish`,
                 () => [

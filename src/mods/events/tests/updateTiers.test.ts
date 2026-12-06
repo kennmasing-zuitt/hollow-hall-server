@@ -4,6 +4,7 @@ import {
     ADMIN_EVENTS_URLS,
     adminClient,
     createDraft,
+    createPublished,
     eventOf,
     fullBody,
     stored,
@@ -74,6 +75,27 @@ describe('tiers on PATCH /admin/events/:id', () => {
         const res = await send({ tiers: [ga(), ga({ name: 'Copy' })] }).expect(422);
         expect(res.body.errors['tiers.1.id']).toBe('Tier ids must be unique.');
         expect((await stored(id))?.tiers).toHaveLength(2);
+    });
+
+    it('refuses an empty tier list on a published event and keeps the stored tiers', async () => {
+        const admin = await adminClient();
+        const published = await createPublished(admin);
+        const id = String(published.id);
+        const before = (await stored(id))?.tiers;
+        const res = await admin.patch(ADMIN_EVENTS_URLS.byId(id)).send({ tiers: [] }).expect(422);
+        expect(res.body.errors.tiers).toBe('Add at least one ticket tier.');
+        expect((await stored(id))?.tiers).toEqual(before);
+        expect(before).toHaveLength(1);
+    });
+
+    it('allows an empty tier list on a draft', async () => {
+        const admin = await adminClient();
+        const draft = await createDraft(admin, fullBody({ tiers: [ga()] }));
+        const res = await admin
+            .patch(ADMIN_EVENTS_URLS.byId(String(draft.id)))
+            .send({ tiers: [] })
+            .expect(200);
+        expect(tiersOf(eventOf(res))).toEqual([]);
     });
 
     it('keeps waitlist, boxes, maxParty and the sales window the editor did not send', async () => {

@@ -1,4 +1,5 @@
 import { ValidationError } from '../../../../shared/errors/AppError.js';
+import { MAX_TIERS } from '../../db/event.model.js';
 import type { EventChanges } from '../../db/repository/index.js';
 import type { EventRecord } from '../../db/event.types.js';
 import type { EventPatchData } from './input.types.js';
@@ -97,7 +98,15 @@ export function buildChanges(stored: EventRecord, patch: EventPatchData, now: Da
     if (visibility === 'unlisted') pick = false;
     if (pick !== (stored.pick === true)) set.pick = pick;
 
-    if (patch.tiers) set.tiers = mergeTiers(stored.tiers ?? [], patch.tiers);
+    if (patch.tiers) {
+        // Once published, an event keeps 1-5 tiers (the draft may be empty until publish)
+        if (stored.status !== 'draft' && patch.tiers.length < 1) {
+            errors.tiers = 'Add at least one ticket tier.';
+        } else if (stored.status !== 'draft' && patch.tiers.length > MAX_TIERS) {
+            errors.tiers = `Use ${MAX_TIERS} tiers or fewer.`;
+        }
+        set.tiers = mergeTiers(stored.tiers ?? [], patch.tiers);
+    }
 
     if (Object.keys(errors).length > 0) throw new ValidationError(errors);
     return { set, unset, takesPick: pick && patch.pick === true };
