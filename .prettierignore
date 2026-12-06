@@ -19,6 +19,10 @@ coverage
 scripts/verify/core.mjs
 scripts/verify/cli.mjs
 
+# release-please writes these (`*` bullets, 2-space JSON)
+CHANGELOG.md
+.release-please-manifest.json
+
 # Environment files
 .env
 .env.*

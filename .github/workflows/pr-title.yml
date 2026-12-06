@@ -1,0 +1,21 @@
+name: PR title
+on:
+    pull_request:
+        types: [opened, edited, synchronize, reopened]
+
+# The PR title becomes the commit on main (squash merge) and release-please reads it.
+# No token is needed.
+permissions: {}
+
+jobs:
+    title:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            # The title goes in through env, never into the shell command.
+            - run: node scripts/ci/check-pr-title.mjs
+              env:
+                  PR_TITLE: ${{ github.event.pull_request.title }}
