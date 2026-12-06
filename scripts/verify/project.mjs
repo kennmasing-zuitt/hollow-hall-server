@@ -112,6 +112,20 @@ function dbCheck(mongoUri) {
     return JSON.parse(out.trim().split('\n').pop());
 }
 
+// ---------- the mail catcher (mailcatcher.mjs, started by `up`) ----------
+
+// Asks the catcher's control API: { refusing, messages }. Texts are never returned, only hashes.
+async function mailCtl(method, path) {
+    const { mailCtlPort } = readServer(ROOT);
+    const res = await fetch(`http://127.0.0.1:${mailCtlPort}${path}`, { method });
+    return res.json();
+}
+const mail = {
+    list: () => mailCtl('GET', '/messages'),
+    clear: () => mailCtl('DELETE', '/messages'),
+    refuse: (on) => mailCtl('POST', `/refuse?on=${on ? 'true' : 'false'}`),
+};
+
 // ---------- the API ----------
 
 // The body is JSON (an object), multipart (FormData: fetch adds the boundary), or `{ raw,
@@ -363,6 +377,8 @@ const LOG_SENTINELS = {
     city: 'SENTINEL-CITY-ebs57',
     photoName: 'SENTINEL-FILE-ebs57.png',
     photoBytes: 'SENTINEL-BYTES-ebs57',
+    // The text of an enquiry reply (`flow enquiries` sends it): in the e-mail, never in the log
+    replyText: 'SENTINEL-REPLY-ebs70',
 };
 // The cookie rides next to the real session cookie (an unknown cookie name is ignored); the CSRF
 // token sentinel is sent in a rejected write, because a real write needs the real token.
@@ -2051,7 +2067,7 @@ export const FLOWS = {
     },
     events: eventsFlow({ withVerifyDb }),
     'admin-events': adminEventsFlow({ withVerifyDb, signInAs, Browser }),
-    enquiries: enquiriesFlow({ withVerifyDb, signInAs, Browser }),
+    enquiries: enquiriesFlow({ withVerifyDb, signInAs, Browser, mail }),
 };
 
 async function runFlow(name, state) {
@@ -2195,6 +2211,7 @@ export default {
         'api <METHOD> <path> [json] [--expect <status>] [--jar <name>] [--fresh] [--csrf none|stale|<value>] [--origin <url>] [--file <field>=<path>[;type=<mime>]]',
         '                                   call the running API with a cookie jar; a write first fetches the CSRF token; logged to the evidence folder',
         'sign-in-as <email> [--admin] [--jar <name>]   put a user and a session in the verify database and the signed cookie in the jar',
+        'mail [--clear] [--refuse on|off]   what the verify mail catcher got (to, subject, text hash); --clear forgets it, --refuse on makes it refuse recipients (550)',
         'seed-events                        replace the verify database events with the fixed set (EBS-58; ids in the events-public feature file)',
         'flow <name> | flow --list          run a whole API journey; results go to the evidence folder',
         'map-check                          feature map and flows cover every route (no instance needed)',
@@ -2250,7 +2267,12 @@ export default {
                 'Install MongoDB 8, or set MONGOD_BIN to the mongod binary.',
             );
         }
-        const [port, dbPort] = [await freePort(), await freePort()];
+        const [port, dbPort, smtpPort, mailCtlPort] = [
+            await freePort(),
+            await freePort(),
+            await freePort(),
+            await freePort(),
+        ];
         const dbPath = join(instance.dir, 'mongo');
         rmSync(dbPath, { recursive: true, force: true });
         mkdirSync(dbPath, { recursive: true });
@@ -2263,6 +2285,10 @@ export default {
             {
                 ...SERVER_ENV,
                 PORT: String(port),
+                SMTP_HOST: '127.0.0.1', // the verify mail catcher (mailcatcher.mjs)
+                SMTP_PORT: String(smtpPort),
+                MAIL_SMTP_PORT: String(smtpPort),
+                MAIL_CTL_PORT: String(mailCtlPort),
                 MONGO_URI: mongoUri,
                 VERIFY_MONGOD: mongod,
                 VERIFY_DB_PORT: String(dbPort),
@@ -2278,9 +2304,10 @@ export default {
         process.once('exit', () => stopGroupsIfUpFailed(instance, proc.pid));
         const base = `http://127.0.0.1:${port}/health`;
         await waitForHttp(base, 'The server');
+        await waitForHttp(`http://127.0.0.1:${mailCtlPort}/messages`, 'The mail catcher');
         writeFileSync(
             serverFile(instance.root),
-            JSON.stringify({ mongoUri, mongod, dbPath }, null, 2) + '\n',
+            JSON.stringify({ mongoUri, mongod, dbPath, mailCtlPort, smtpPort }, null, 2) + '\n',
         );
         return { ...proc, base, revision };
     },
@@ -2477,6 +2504,20 @@ export default {
             const browser = new Browser(originOf(state), jarFile);
             const who = await signInAs(browser, String(email), { admin: Boolean(args.admin) });
             return { ok: true, email, jar: jarName, ...who };
+        },
+
+        // The messages the verify mail catcher accepted. Only the recipient, subject and a hash.
+        async mail(args, { instance }) {
+            instance.require();
+            if (args.clear) await mail.clear();
+            if (args.refuse !== undefined) {
+                if (args.refuse !== 'on' && args.refuse !== 'off') {
+                    throw new VerifyError('--refuse takes on or off.', 'Example: mail --refuse on');
+                }
+                await mail.refuse(args.refuse === 'on');
+            }
+            const { refusing, messages } = await mail.list();
+            return { ok: true, refusing, count: messages.length, messages };
         },
 
         // Puts the fixed public events (fixed ids, dates from today) into the verify database.

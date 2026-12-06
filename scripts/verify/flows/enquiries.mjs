@@ -1,7 +1,8 @@
 // verify-hh flow `enquiries` (EBS-68): Skybox enquiries and the administrator inbox.
 // Seeds the fixed events first (the same set as `flow events`), empties the enquiry rows and the
 // HHE counters of the verify database, signs in a customer, an administrator and a visitor, then
-// drives the three routes (and their /api/v2 twins) with success and the main failures.
+// drives the routes (and their /api/v2 twins) with success and the main failures. The reply steps
+// (EBS-70) use the verify mail catcher: one mail per accepted reply, none for a refused one.
 import { EVENT_IDS } from '../fixtures/events.mjs';
 import { seedEvents } from './events.mjs';
 
@@ -12,6 +13,10 @@ const ADMIN_V2 = '/api/v2/admin/enquiries';
 const NOT_BY_ENQUIRY = 'This ticket type is not taken by enquiry.';
 const NO_ENQUIRY = 'Enquiry not found.';
 const FIELDS = 'Check the highlighted fields.';
+const NOT_SENT = 'The reply is saved but the email was not sent. Try again.';
+// Also in LOG_SENTINELS (project.mjs): `flow logging` fails when this text is in the server log
+const REPLY_TEXT = 'SENTINEL-REPLY-ebs70';
+const REPLY_KEYS = ['by', 'deliveryStatus', 'message', 'sentAt', 'toEmail'];
 
 // The Asia/Manila calendar day as YYMMDD (the date part of an HHE reference)
 const manilaYYMMDD = (at = new Date()) => {
@@ -72,7 +77,7 @@ const ENQUIRY_KEYS = [
 ];
 const invalid = (b, field) => b?.message === FIELDS && typeof b?.errors?.[field] === 'string';
 
-export function enquiriesFlow({ withVerifyDb, signInAs, Browser }) {
+export function enquiriesFlow({ withVerifyDb, signInAs, Browser, mail }) {
     const today = manilaYYMMDD();
     const ref = (n) => `HHE-${today}-${String(n).padStart(4, '0')}`;
     const step = (name, route, request, status, check) => ({ name, route, request, status, check });
@@ -86,10 +91,18 @@ export function enquiriesFlow({ withVerifyDb, signInAs, Browser }) {
         );
     const adminRead = (name, path, status, check, browser = 'admin', route = `GET ${ADMIN}`) =>
         step(name, route, () => ['GET', path, undefined, {}, { browser }], status, check);
+    const reply = (name, enquiryRef, payload, status, check, options = { browser: 'admin' }) =>
+        step(
+            name,
+            `POST ${ADMIN}/:id/replies`,
+            () => ['POST', `${ADMIN}/${enquiryRef}/replies`, payload, {}, options],
+            status,
+            check,
+        );
     const tiersOf = (b) => JSON.stringify(b?.tiers);
 
     return {
-        about: 'Skybox enquiries: seed, create 201 (HHE reference with the Manila day, mobile +639, name and e-mail from the session), second reference, 422 (party size, mobile, occasion, notes, company), 404, 409, 401, CSRF 403, tier numbers unchanged, admin inbox (401, 403, newest first, counts, status filter, page, 422), detail by reference (200, 404, 403), v2 twins, no hold, payment or booking written',
+        about: 'Skybox enquiries: seed, create 201 (HHE reference with the Manila day, mobile +639, name and e-mail from the session), second reference, 422 (party size, mobile, occasion, notes, company), 404, 409, 401, CSRF 403, tier numbers unchanged, admin inbox (401, 403, newest first, counts, status filter, page, 422), detail by reference (200, 404, 403), replies by the administrator (401, 403, CSRF 403, 201 with one mail to the saved e-mail, replay with no second mail, 422, 404, 502 while the mail server refuses and the same entry sent on retry, v2 twin), v2 twins, no hold, payment or booking written',
         steps: [
             {
                 name: 'seed the verify database, empty the enquiries, and sign in a customer and an administrator',
@@ -404,6 +417,189 @@ export function enquiriesFlow({ withVerifyDb, signInAs, Browser }) {
                 (b) => b.enquiry.ref === ref(4),
                 'admin',
                 `GET ${ADMIN_V2}/:id`,
+            ),
+
+            // ----- replies (EBS-70)
+            {
+                name: 'replies: empty the mail catcher and let it accept again',
+                custom: async () => {
+                    await mail.clear();
+                    const state = await mail.refuse(false);
+                    return { ok: state.refusing === false && state.messages.length === 0 };
+                },
+            },
+            reply(
+                'reply with no session: 401',
+                ref(1),
+                { message: 'hi' },
+                401,
+                (b) => b?.message === 'Sign in required.',
+                { browser: 'anon' },
+            ),
+            reply(
+                'reply as a customer: 403',
+                ref(1),
+                { message: 'hi' },
+                403,
+                (b) => b?.message === 'Administrators only.',
+                { browser: 'cust' },
+            ),
+            reply(
+                'reply with no CSRF token: 403',
+                ref(1),
+                { message: 'hi' },
+                403,
+                (b) => b?.message === 'Invalid CSRF token.',
+                { browser: 'admin', csrf: 'none' },
+            ),
+            reply(
+                `reply to ${ref(1)}: 201 { enquiry }, status replied, one sent reply, trimmed, a recipient in the body is ignored`,
+                ref(1),
+                {
+                    message: `  ${REPLY_TEXT} We can hold a box for six.  `,
+                    toEmail: 'evil@example.com',
+                },
+                201,
+                (b) =>
+                    sameKeys(b, ['enquiry']) &&
+                    b.enquiry.ref === ref(1) &&
+                    b.enquiry.status === 'replied' &&
+                    b.enquiry.replies.length === 1 &&
+                    sameKeys(b.enquiry.replies[0], REPLY_KEYS) &&
+                    b.enquiry.replies[0].message === `${REPLY_TEXT} We can hold a box for six.` &&
+                    b.enquiry.replies[0].deliveryStatus === 'sent' &&
+                    b.enquiry.replies[0].toEmail === 'verify-cust@example.com' &&
+                    typeof b.enquiry.replies[0].by === 'string' &&
+                    b.enquiry.replies[0].by !== '' &&
+                    !Number.isNaN(Date.parse(b.enquiry.replies[0].sentAt)) &&
+                    !/userId|adminUserId|_id/.test(JSON.stringify(b)),
+            ),
+            {
+                name: 'the catcher has exactly one mail, to the e-mail saved on the enquiry, with the reference in the subject',
+                custom: async () => {
+                    const { messages } = await mail.list();
+                    const [m] = messages;
+                    return {
+                        ok:
+                            messages.length === 1 &&
+                            JSON.stringify(m.to) === '["verify-cust@example.com"]' &&
+                            m.subject.includes(ref(1)) &&
+                            m.textLength > 0,
+                        detail: JSON.stringify(messages),
+                    };
+                },
+            },
+            reply(
+                'the same reply again: 201 (replayed), still one reply',
+                ref(1),
+                { message: `${REPLY_TEXT} We can hold a box for six.` },
+                201,
+                (b) => b?.enquiry?.replies?.length === 1,
+            ),
+            {
+                name: 'the replay sent no second mail',
+                custom: async () => ({ ok: (await mail.list()).messages.length === 1 }),
+            },
+            reply(
+                'a blank reply: 422 { message, errors.message }',
+                ref(1),
+                { message: '   ' },
+                422,
+                (b) =>
+                    b?.message === 'Write a reply before you send it.' &&
+                    b.errors?.message === b.message,
+            ),
+            reply(
+                'a reply of 2001 characters: 422',
+                ref(1),
+                { message: 'a'.repeat(2001) },
+                422,
+                (b) => b?.message === 'Use 2000 characters or fewer.',
+            ),
+            reply(
+                'no message: 422',
+                ref(1),
+                {},
+                422,
+                (b) => b?.message === 'Write a reply before you send it.',
+            ),
+            reply(
+                'an unknown reference: 404',
+                'HHE-000000-0000',
+                { message: 'hi' },
+                404,
+                (b) => b?.message === NO_ENQUIRY,
+            ),
+            reply(
+                'text that is no reference: 404',
+                'nope',
+                { message: 'hi' },
+                404,
+                (b) => b?.message === NO_ENQUIRY,
+            ),
+            {
+                name: 'the catcher refuses recipients (550)',
+                custom: async () => ({ ok: (await mail.refuse(true)).refusing === true }),
+            },
+            reply(
+                `reply to ${ref(2)} while the server refuses: 502, no provider text`,
+                ref(2),
+                { message: 'Second note' },
+                502,
+                (b) => JSON.stringify(b) === JSON.stringify({ message: NOT_SENT }),
+            ),
+            adminRead(
+                `${ref(2)} after the failure: still new, one failed reply with no sentAt`,
+                `${ADMIN}/${ref(2)}`,
+                200,
+                (b) =>
+                    b.enquiry.status === 'new' &&
+                    b.enquiry.replies.length === 1 &&
+                    b.enquiry.replies[0].deliveryStatus === 'failed' &&
+                    b.enquiry.replies[0].sentAt === null,
+                'admin',
+                `GET ${ADMIN}/:id`,
+            ),
+            {
+                name: 'the catcher accepts again',
+                custom: async () => ({ ok: (await mail.refuse(false)).refusing === false }),
+            },
+            reply(
+                `the same text again: 201, the failed entry is reused and now sent, ${ref(2)} replied`,
+                ref(2),
+                { message: 'Second note' },
+                201,
+                (b) =>
+                    b?.enquiry?.status === 'replied' &&
+                    b.enquiry.replies.length === 1 &&
+                    b.enquiry.replies[0].deliveryStatus === 'sent' &&
+                    !Number.isNaN(Date.parse(b.enquiry.replies[0].sentAt)),
+            ),
+            step(
+                `v2 reply twin: 201 on ${ref(3)}`,
+                `POST ${ADMIN_V2}/:id/replies`,
+                () => [
+                    'POST',
+                    `${ADMIN_V2}/${ref(3)}/replies`,
+                    { message: 'Via v2' },
+                    {},
+                    { browser: 'admin' },
+                ],
+                201,
+                (b) => b?.enquiry?.ref === ref(3) && b.enquiry.status === 'replied',
+            ),
+            {
+                name: 'the catcher has three mails in all (one per accepted send, none refused)',
+                custom: async () => {
+                    const { messages } = await mail.list();
+                    return { ok: messages.length === 3, detail: String(messages.length) };
+                },
+            },
+            adminRead(
+                'inbox after the replies: counts { all: 4, new: 1, replied: 3 }',
+                ADMIN,
+                200,
+                (b) => JSON.stringify(b.counts) === JSON.stringify({ all: 4, new: 1, replied: 3 }),
             ),
 
             {

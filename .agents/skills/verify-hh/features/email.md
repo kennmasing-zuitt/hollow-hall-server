@@ -1,6 +1,6 @@
 # Email foundation
 
-Tickets: EBS-72. Not a route: the one helper that sends the three product emails (enquiry reply, booking confirmation, password reset). Routes: none. Later tickets (EBS-63, EBS-70, EBS-73) call it.
+Tickets: EBS-72. Not a route: the one helper that sends the three product emails (enquiry reply, booking confirmation, password reset). Routes: none. Later tickets (EBS-63, EBS-70, EBS-73) call it. The enquiry reply (EBS-70) is the first caller: see [admin-enquiry-reply.md](admin-enquiry-reply.md); verify starts a mail catcher for it (`npm run verify -- mail`).
 
 ## Sub-features
 
