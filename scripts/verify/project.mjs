@@ -20,6 +20,7 @@ const SERVER_ENV = {
     NODE_ENV: 'test', // not development: no mongoose debug output
     LOG_LEVEL: 'info',
     SESSION_SECRET: VERIFY_SESSION_SECRET,
+    SESSION_COOKIE_SECURE: 'true', // verify checks the production cookie, sent as if over https
     TRUST_PROXY: '1', // the Secure session cookie is set when the request says it came over https
     CORS_ORIGINS: 'http://localhost:5173',
     API_RATE_LIMIT_MAX: '10000',

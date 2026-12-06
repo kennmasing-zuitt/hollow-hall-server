@@ -23,8 +23,10 @@ export const env = cleanEnv(
         // the old value in SESSION_SECRET_PREVIOUS: it only verifies cookies, it never signs.
         SESSION_SECRET: secret({ devDefault: DEV_SESSION_SECRET }),
         SESSION_SECRET_PREVIOUS: optionalSecret({ default: '' }),
-        // Keep true outside local work. Production start-up refuses false.
-        SESSION_COOKIE_SECURE: bool({ default: true }),
+        // express-session sends a Secure cookie only when the request is https (req.secure). Local
+        // development over plain http has none, so it defaults to false there (NODE_ENV
+        // development or test). Production defaults to true and start-up refuses false.
+        SESSION_COOKIE_SECURE: bool({ default: true, devDefault: false }),
         BCRYPT_SALT_ROUNDS: num({ default: 10 }),
         CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
         AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
