@@ -7,6 +7,7 @@ import { authService } from '../mods/auth/service/index.js';
 import { connectDB, disconnectDB } from '../core/loaders/connectToMongo.js';
 import { RoleKey } from '../mods/users/db/users.enum.js';
 import { ConflictError } from '../shared/errors/AppError.js';
+import { localOnlyRefusal, resetDomainData, resetRefusal, seedRefusal } from './seedGuards.js';
 
 interface SeedUser {
     name: string;
@@ -33,16 +34,23 @@ const seedUsers: SeedUser[] = [
 // ---------- Guards ----------
 const shouldReset = process.argv.includes('--reset');
 
-if (env.isProduction) {
-    logger.error('Refusing to seed: NODE_ENV is production');
+// Demo data only: never production, and only on a local database (seed and --reset alike)
+const refusal =
+    seedRefusal({ isProduction: env.isProduction }) ??
+    (shouldReset ? resetRefusal(env.MONGO_URI) : null) ??
+    localOnlyRefusal(env.MONGO_URI);
+if (refusal) {
+    logger.error(refusal);
     process.exit(1);
 }
 
 // ---------- Steps ----------
 async function resetDatabase() {
-    const dbName = mongoose.connection.name;
-    logger.warn(`--reset: dropping database "${dbName}"`);
-    await mongoose.connection.dropDatabase();
+    const db = mongoose.connection.db;
+    if (!db) throw new Error('Not connected');
+    // Delete documents, keep the collections' indexes and the migration changelog
+    const cleared = await resetDomainData(db);
+    logger.warn(`--reset: emptied ${cleared.length} collections in "${mongoose.connection.name}"`);
 }
 
 async function seedUser(u: SeedUser): Promise<'created' | 'skipped'> {

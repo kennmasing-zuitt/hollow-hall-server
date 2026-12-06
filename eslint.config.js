@@ -31,5 +31,13 @@ export default defineConfig(
         languageOptions: n.configs['flat/recommended-module'].languageOptions,
         rules: { 'n/no-process-env': 'off', 'no-console': 'off' },
     },
+    // Tooling that runs outside the app (no `env` module): migrate-mongo settings and migrations
+    // are plain Node ES modules, and the Vitest config chooses the test database.
+    {
+        files: ['migrate-mongo-config.js', 'migrations/**/*.js'],
+        languageOptions: n.configs['flat/recommended-module'].languageOptions,
+        rules: { 'n/no-process-env': 'off' },
+    },
+    { files: ['vitest.config.ts'], rules: { 'n/no-process-env': 'off' } },
     prettier,
 );

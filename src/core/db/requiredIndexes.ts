@@ -1,0 +1,61 @@
+// The indexes the API needs before it takes traffic (ERD v7, "Indexes"): uniqueness, one
+// processing payment per hold, and hold expiry. migrations/0001-required-indexes.js creates them;
+// this list says what must exist. Start-up and the tests read it. A later migration that adds or
+// changes a required index updates this list in the same change.
+// TODO(EBS-55): the User model still writes to `User`, not `users`.
+
+export interface RequiredIndex {
+    collection: string;
+    // The index name, which is the default one made from the key
+    name: string;
+    key: Record<string, 1 | -1>;
+    unique?: boolean;
+    partial?: Record<string, unknown>;
+    ttlSeconds?: number;
+}
+
+const DAY_SECONDS = 24 * 60 * 60;
+
+export const REQUIRED_INDEXES: readonly RequiredIndex[] = [
+    { collection: 'users', name: 'email_1', key: { email: 1 }, unique: true },
+
+    { collection: 'bookings', name: 'ref_1', key: { ref: 1 }, unique: true },
+    {
+        collection: 'bookings',
+        name: 'holdId_1',
+        key: { holdId: 1 },
+        unique: true,
+        partial: { holdId: { $type: 'objectId' } },
+    },
+    {
+        collection: 'bookings',
+        name: 'paymentId_1',
+        key: { paymentId: 1 },
+        unique: true,
+        partial: { paymentId: { $type: 'objectId' } },
+    },
+
+    { collection: 'payments', name: 'ref_1', key: { ref: 1 }, unique: true },
+    {
+        collection: 'payments',
+        name: 'holdId_1',
+        key: { holdId: 1 },
+        unique: true,
+        partial: { status: 'processing' },
+    },
+
+    { collection: 'enquiries', name: 'ref_1', key: { ref: 1 }, unique: true },
+
+    { collection: 'passwordResets', name: 'tokenHash_1', key: { tokenHash: 1 }, unique: true },
+    { collection: 'passwordResets', name: 'expiresAt_1', key: { expiresAt: 1 }, ttlSeconds: 0 },
+
+    { collection: 'holds', name: 'status_1_expiresAt_1', key: { status: 1, expiresAt: 1 } },
+    { collection: 'holds', name: 'eventId_1_status_1', key: { eventId: 1, status: 1 } },
+    {
+        collection: 'holds',
+        name: 'endedAt_1',
+        key: { endedAt: 1 },
+        ttlSeconds: 30 * DAY_SECONDS,
+        partial: { status: { $in: ['expired', 'released'] } },
+    },
+];

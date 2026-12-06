@@ -1,19 +1,19 @@
+import type { Server } from 'node:http';
 import { env } from '../config/env.js';
 import { logger } from '../logger.js';
-import { safeError } from '../logging/safeError.js';
 import { createApp } from './app.js';
 
-export default function startExpress() {
-    const app = createApp();
-
-    const server = app.listen(env.PORT, () => {
-        logger.info(`Server listening on http://localhost:${env.PORT} [${env.NODE_ENV}]`);
+// Resolves when the server listens; rejects when it cannot (for example EADDRINUSE or a bad
+// module setup). The caller decides what to do: this function never exits the process.
+export default function startExpress(port: number = env.PORT): Promise<Server> {
+    return new Promise<Server>((resolve, reject) => {
+        const app = createApp();
+        const server = app.listen(port);
+        server.once('error', reject);
+        server.once('listening', () => {
+            server.off('error', reject);
+            logger.info(`Server listening on http://localhost:${port} [${env.NODE_ENV}]`);
+            resolve(server);
+        });
     });
-
-    server.on('error', (err) => {
-        logger.error('Server failed to start', { error: safeError(err) });
-        process.exit(1);
-    });
-
-    return server;
 }

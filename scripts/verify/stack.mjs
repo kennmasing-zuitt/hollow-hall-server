@@ -1,8 +1,10 @@
 // verify-hh: the server stack that `up` starts as one process group.
 // 1. A private mongod (single-node replica set rs0) on VERIFY_DB_PORT, data in VERIFY_DB_PATH.
-// 2. The built server (node dist/server.js) with the environment that `up` passed in.
+// 2. The pending migrations (migrate-mongo up), run to the end before the server starts.
+// 3. The built server (node dist/server.js) with the environment that `up` passed in.
 // `down` stops the whole group by its pid, so both processes end together.
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import mongoose from 'mongoose';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -76,9 +78,25 @@ async function startReplicaSet() {
     throw new Error(`mongod on ${host} did not become primary`);
 }
 
+// The same step `npm start` runs before the app. The repository root is the working directory
+// of this process, where migrate-mongo-config.js and migrations/ are.
+function migrate() {
+    return new Promise((resolve, reject) => {
+        const bin = join('node_modules', 'migrate-mongo', 'bin', 'migrate-mongo.js');
+        const child = spawn(process.execPath, [bin, 'up'], { stdio: 'inherit', env: process.env });
+        children.push(child);
+        child.on('error', reject);
+        child.on('exit', (code) =>
+            code === 0 ? resolve() : reject(new Error(`migrate-mongo up failed (code ${code})`)),
+        );
+    });
+}
+
 try {
     await startReplicaSet();
     console.log('[stack] replica set rs0 is primary');
+    await migrate();
+    console.log('[stack] migrations applied');
     run('server', process.execPath, ['dist/server.js']);
 } catch (err) {
     console.log(`[stack] ${err.message}`);
