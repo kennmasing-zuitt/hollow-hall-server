@@ -28,6 +28,7 @@ export type TierDoc = {
     includesAdmission?: boolean;
     boxes?: number;
     booked?: number;
+    maxParty?: number;
     ageRule?: string;
     releaseLabel?: string;
 };

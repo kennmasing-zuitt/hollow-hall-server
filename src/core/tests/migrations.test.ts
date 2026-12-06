@@ -23,6 +23,7 @@ const MIGRATION_FILES = [
     '0004-password-resets-user-index.js',
     '0005-events-indexes.js',
     '0006-holds-bookings-indexes.js',
+    '0007-enquiries-indexes.js',
 ];
 
 const connections: mongoose.Connection[] = [];
@@ -238,6 +239,7 @@ describe('migrate down', () => {
         expect(await indexProblems(db)).toEqual([]);
 
         // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0006-holds-bookings-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0005-events-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0004-password-resets-user-index.js']);
@@ -257,9 +259,12 @@ describe('migration 0006', () => {
         const db = await open(uri);
         await migrateUp(uri);
 
+        // 0007 is the latest: take it down first, so 0006 is the one that runs down and up
+        expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0006-holds-bookings-indexes.js']);
         const problems = await indexProblems(db);
-        expect(problems).toHaveLength(5);
+        // five indexes of 0006 and the two of 0007
+        expect(problems).toHaveLength(7);
         expect(problems.every((p) => p.startsWith('missing index'))).toBe(true);
         // Down again on a database where the indexes are already gone is not an error
         await db.collection('changelog').insertOne({
@@ -268,7 +273,31 @@ describe('migration 0006', () => {
         });
         expect(await migrateDown(uri)).toEqual(['0006-holds-bookings-indexes.js']);
 
-        expect(await migrateUp(uri)).toEqual(['0006-holds-bookings-indexes.js']);
+        expect(await migrateUp(uri)).toEqual([
+            '0006-holds-bookings-indexes.js',
+            '0007-enquiries-indexes.js',
+        ]);
+        expect(await indexProblems(db)).toEqual([]);
+    });
+});
+
+describe('migration 0007', () => {
+    it('runs down and up again without error, and down twice is not an error (EBS-68)', async () => {
+        const uri = uriFor('mig7');
+        const db = await open(uri);
+        await migrateUp(uri);
+
+        expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
+        const problems = await indexProblems(db);
+        expect(problems).toHaveLength(2);
+        expect(problems.every((p) => p.startsWith('missing index'))).toBe(true);
+        await db.collection('changelog').insertOne({
+            fileName: '0007-enquiries-indexes.js',
+            appliedAt: new Date(),
+        });
+        expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
+
+        expect(await migrateUp(uri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await indexProblems(db)).toEqual([]);
     });
 });
