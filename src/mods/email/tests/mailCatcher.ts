@@ -18,6 +18,8 @@ export interface CatcherOptions {
     rejectRecipientWith?: string;
     // Accept recipients but refuse the message after DATA (554) with this server text
     rejectDataWith?: string;
+    // Wait this long before the server accepts a message (to test two requests at once)
+    acceptDelayMs?: number;
     // Require this login
     auth?: { user: string; pass: string };
 }
@@ -55,7 +57,10 @@ export async function startMailCatcher(options: CatcherOptions = {}): Promise<Ma
         },
         onData(stream, session, done) {
             simpleParser(stream).then(
-                (parsed) => {
+                async (parsed) => {
+                    if (options.acceptDelayMs) {
+                        await new Promise((resolve) => setTimeout(resolve, options.acceptDelayMs));
+                    }
                     if (options.rejectDataWith) {
                         done(refusal(options.rejectDataWith, 554));
                         return;

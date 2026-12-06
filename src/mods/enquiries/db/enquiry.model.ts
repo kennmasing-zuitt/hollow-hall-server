@@ -6,8 +6,8 @@ import { PH_MOBILE_STORED } from '../../users/db/mobile.js';
 // The buyer's name and e-mail are copied from the user at the time of the request.
 //
 // Immutable (an update that sets them is ignored): ref, eventId, tierId, tierName and userId.
-// `status` and `replies` change only through the reply route (EBS-70): this ticket defines
-// `replies` and never writes it. Indexes come from migrations (0001 and 0007), as for bookings.
+// `status` and `replies` change only through the reply route (EBS-70) and the start-up repair of
+// `queued` replies (both in the enquiries repository). Indexes come from migrations (0001 and 0007), as for bookings.
 
 export const ENQUIRY_STATUSES = ['new', 'replied'] as const;
 export const OCCASIONS = ['friends', 'company', 'other'] as const;

@@ -1,6 +1,6 @@
 # Admin: enquiry inbox and detail
 
-Tickets: EBS-68. Administrators list and read Skybox enquiries. Customers and visitors cannot, not even for their own enquiry. Reads only. Not here: `POST /admin/enquiries/:id/replies`, reply e-mail and delivery status (EBS-70), a read by the buyer (`GET /enquiries` does not exist in the 41 endpoints).
+Tickets: EBS-68. Administrators list and read Skybox enquiries. Customers and visitors cannot, not even for their own enquiry. Reads only. Not here: the reply route, reply e-mail and delivery status ([admin-enquiry-reply.md](admin-enquiry-reply.md), EBS-70), a read by the buyer (`GET /enquiries` does not exist in the 41 endpoints).
 
 Routes: `GET /api/v1/admin/enquiries`, `GET /api/v1/admin/enquiries/:id` (and their `/api/v2` twins). `:id` is the `HHE-` reference.
 
@@ -9,7 +9,7 @@ Routes: `GET /api/v1/admin/enquiries`, `GET /api/v1/admin/enquiries/:id` (and th
 - `adminEnquiriesModule` (base `/admin/enquiries`) in `src/mods/enquiries/index.ts`; the router runs `authenticate` then `requireAdmin` (401 `Sign in required.`, 403 `Administrators only.`). It shares `enquiriesService` and the repository with `POST /enquiries`.
 - `GET /admin/enquiries?status=&page=`: `{ items, page, pageSize: 12, total, totalPages, counts: { all, new, replied } }`. `status` is `new` or `replied` (empty means all); anything else, or a `page` that is not a whole number from 1 up, is 422 `{ message, errors }`. A page past the end gives the last page, as the client mock does. `counts` always cover every enquiry, whatever the filter says (one `$group` aggregate). Order: `createdAt` newest first, then the larger `ref` first when the times are equal, so the order never jumps between requests (index `{ status, createdAt, ref }`).
 - Each item is the enquiry shape of [skybox-enquiry.md](skybox-enquiry.md) plus `event: { id, title, startsAt, venue }` (`venue` is the venue label). The events of a page are read with one query through `eventsService.eventSummaries`; an event that no longer exists gives `{ id, title: "", startsAt: null, venue: "" }`, as the mock does.
-- `replies` are projected to `{ message, sentAt, by, toEmail, deliveryStatus }` (`sentAt` is `null` until the SMTP server accepted the mail). This ticket defines the field and only reads it; the buyer's `POST` answer always has `replies: []`. Never sent: `_id`, `userId`, `adminUserId`.
+- `replies` are projected to `{ message, sentAt, by, toEmail, deliveryStatus }` (`sentAt` is `null` until the SMTP server accepted the mail). This feature only reads them (EBS-70 writes them); the buyer's `POST` answer always has `replies: []`. Never sent: `_id`, `userId`, `adminUserId`.
 - `GET /admin/enquiries/:id`: 200 `{ enquiry }` with the same admin shape. An unknown reference, or text that is not `HHE-<6 digits>-<4 or more digits>`, is 404 `{ message: "Enquiry not found." }`.
 - A `status[$ne]=new` style key in the query is not the `status` filter, so nothing is filtered and no operator reaches MongoDB (the filter is built from a checked value).
 
@@ -50,5 +50,5 @@ npm run verify -- flow enquiries
 
 ## Gotchas
 
-- No enquiry has a reply yet: nothing writes `replies` or moves `status` to `replied` until EBS-70. The tests insert replied enquiries with the fixture; verify shows `replied: 0`.
+- A reply (EBS-70) moves the enquiry to `replied`. `flow enquiries` checks the inbox read with `replied: 0` first, then replies and checks `replied: 3` at the end. Tests of this file insert replied enquiries with the fixture.
 - Unfiltered inbox reads use the ERD's indexes only (no extra `{ createdAt, ref }` index): the ERD is approved as it is.

@@ -1,7 +1,8 @@
 // verify-hh: the server stack that `up` starts as one process group.
 // 1. A private mongod (single-node replica set rs0) on VERIFY_DB_PORT, data in VERIFY_DB_PATH.
 // 2. The pending migrations (migrate-mongo up), run to the end before the server starts.
-// 3. The built server (node dist/server.js) with the environment that `up` passed in.
+// 3. The mail catcher (mailcatcher.mjs): the SMTP server that the API sends to (EBS-70).
+// 4. The built server (node dist/server.js) with the environment that `up` passed in.
 // `down` stops the whole group by its pid, so both processes end together.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -97,6 +98,7 @@ try {
     console.log('[stack] replica set rs0 is primary');
     await migrate();
     console.log('[stack] migrations applied');
+    run('mail', process.execPath, [join('scripts', 'verify', 'mailcatcher.mjs')]);
     run('server', process.execPath, ['dist/server.js']);
 } catch (err) {
     console.log(`[stack] ${err.message}`);

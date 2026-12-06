@@ -52,6 +52,52 @@ describe('startServer', () => {
         expect(calls.disconnect).not.toHaveBeenCalled();
     });
 
+    it('runs the recovery step after the database check and before it listens', async () => {
+        const order: string[] = [];
+        const recover = vi.fn(async () => void order.push('recover'));
+        const { deps, fakeServer, calls } = setup({ recover });
+        calls.connect.mockImplementation(async () => void order.push('connect'));
+        calls.checkReady.mockImplementation(async () => void order.push('checkReady'));
+        calls.listen.mockImplementation(async () => (order.push('listen'), fakeServer));
+
+        const server = await startServer(deps);
+
+        expect(server).toBe(fakeServer);
+        expect(order).toEqual(['connect', 'checkReady', 'recover', 'listen']);
+    });
+
+    it('exits 1, closes MongoDB and never listens when the recovery step fails', async () => {
+        const { deps, calls } = setup({
+            recover: vi.fn(async () => {
+                throw new Error('failed: SENTINEL_RECOVER_TEXT');
+            }),
+        });
+
+        const server = await startServer(deps);
+
+        expect(server).toBeUndefined();
+        expect(calls.disconnect).toHaveBeenCalledTimes(1);
+        expect(calls.exit).toHaveBeenCalledExactlyOnceWith(1);
+        expect(calls.listen).not.toHaveBeenCalled();
+        expect(logs.text()).toContain('Start-up recovery failed');
+        expectNoSentinels(logs.text(), ['SENTINEL_RECOVER_TEXT']);
+    });
+
+    it('does not run the recovery step when the database is not ready', async () => {
+        const recover = vi.fn(async () => {});
+        const { deps } = setup({
+            recover,
+            checkReady: () =>
+                checkDatabaseReady(
+                    readyProbe({ pendingMigrations: async () => ['0002-more-indexes.js'] }),
+                ),
+        });
+
+        await startServer(deps);
+
+        expect(recover).not.toHaveBeenCalled();
+    });
+
     it('exits 1 and never listens when the connection fails', async () => {
         const { deps, calls } = setup({
             connect: vi.fn(async () => {
