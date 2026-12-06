@@ -83,6 +83,24 @@ function stopGroupsIfUpFailed(instance, appPid) {
     rmSync(instance.stateFile, { force: true });
 }
 
+// What the API itself asks at start-up (src/core/db), asked of the verify database.
+function dbCheck(mongoUri) {
+    const out = execFileSync(
+        process.execPath,
+        ['--import', 'tsx', join('scripts', 'verify', 'db-check.mjs')],
+        {
+            cwd: ROOT,
+            env: {
+                PATH: process.env.PATH ?? '',
+                HOME: process.env.HOME ?? '',
+                MONGO_URI: mongoUri,
+            },
+            encoding: 'utf8',
+        },
+    );
+    return JSON.parse(out.trim().split('\n').pop());
+}
+
 // ---------- the API ----------
 
 async function call(origin, method, path, body, headers = {}) {
@@ -629,6 +647,26 @@ export default {
             });
         } finally {
             await conn?.close();
+        }
+        try {
+            const db = dbCheck(mongoUri);
+            checks.push({
+                check: 'migrations: none pending',
+                ok: db.pending.length === 0,
+                detail: db.pending.length
+                    ? `pending: ${db.pending.join(', ')}`
+                    : 'changelog is complete',
+                ...(db.pending.length ? { hint: 'Run `down` then `up`.' } : {}),
+            });
+            checks.push({
+                check: 'required indexes present',
+                ok: db.indexProblems.length === 0,
+                detail: db.indexProblems.length ? db.indexProblems.join('; ') : 'all present',
+            });
+        } catch (err) {
+            for (const check of ['migrations: none pending', 'required indexes present']) {
+                checks.push({ check, ok: false, detail: String(err.message).slice(0, 300) });
+            }
         }
         const removed = await Promise.all([
             call(origin, 'GET', '/api/v1/users'),

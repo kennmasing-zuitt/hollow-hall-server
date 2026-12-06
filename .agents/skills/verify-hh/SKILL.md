@@ -13,7 +13,7 @@ Read [`features/README.md`](features/README.md) first: it maps every route to it
 
 ```bash
 npm ci                                  # once per checkout
-npm run verify -- up --label EBS-52     # build, start mongod (rs0) + server + Chrome; about 10 seconds
+npm run verify -- up --label EBS-52     # build, start mongod (rs0), apply migrations, start server + Chrome; about 10 seconds
 ```
 
 Ready means `up` printed `"ok": true` with a `base` URL (the server's `/health`). The server runs with `NODE_ENV=test`. Its database is `hollow-hall-verify` in `.verify/mongo/`; `up` starts it empty. `--no-build` reuses `dist/` from the last verify build and keeps that build's revision, so doctor flags a stale build. It refuses when `dist/` changed after that build (for example a later `npm run build`).
@@ -28,7 +28,7 @@ Run it first whenever anything looks off:
 npm run verify -- doctor
 ```
 
-It checks: both process groups alive, the server and Chrome answer, the build matches the current files (any edit after `up` makes it fail with "run `down` then `up`"), `dist/` is still the verify build (a later `npm run build` makes it fail), `GET /health` says ok, MongoDB is the primary of replica set `rs0`, the auth module is mounted, and the removed routes (`/api/v1/users`, `/api/v1/example`) give 404.
+It checks: both process groups alive, the server and Chrome answer, the build matches the current files (any edit after `up` makes it fail with "run `down` then `up`"), `dist/` is still the verify build (a later `npm run build` makes it fail), `GET /health` says ok, MongoDB is the primary of replica set `rs0`, no migration is pending and every required index is present (the checks the API makes at start-up), the auth module is mounted, and the removed routes (`/api/v1/users`, `/api/v1/example`) give 404.
 
 ## Drive
 
@@ -67,8 +67,9 @@ Never kill mongod, node or Chrome by name: other checkouts and agents run their 
 
 - `scripts/verify/cli.mjs`, `core.mjs`: shared core (copied unchanged from the Hermes `verify-core` skill, version 1; change it there first). Prettier ignores them.
 - `scripts/verify/project.mjs`: this app's layer (build/serve, doctor, `api`, `FLOWS`, `map-check`).
-- `scripts/verify/stack.mjs`: the process that `up` starts. It runs mongod, initiates `rs0`, then runs `node dist/server.js`.
+- `scripts/verify/stack.mjs`: the process that `up` starts. It runs mongod, initiates `rs0`, runs `migrate-mongo up`, then runs `node dist/server.js`.
 - `scripts/verify/list-routes.mjs`: prints the mounted routes from the source (`node --import tsx`), for map-check.
+- `scripts/verify/db-check.mjs`: asks the verify database for pending migrations and missing required indexes (`node --import tsx`, the same code the API uses at start-up), for doctor.
 
 ## Keep it current
 

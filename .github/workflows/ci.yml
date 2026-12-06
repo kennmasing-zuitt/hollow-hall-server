@@ -34,6 +34,8 @@ jobs:
                   docker logs mongo
                   exit 1
             - run: npm ci
+            # Lists which migrations are applied on the CI database (it does not fail on pending)
+            - run: npm run migrate:status
             - run: npm run format:check
             - run: npm run lint
             - run: npm run typecheck

@@ -21,23 +21,30 @@ Both files point at `mongodb://localhost:27017/<name>?replicaSet=rs0`: `hollow-h
 
 ## Scripts
 
-| Command               | What it does                                              |
-| --------------------- | --------------------------------------------------------- |
-| `npm run dev`         | API with reload on `PORT` (default 3000)                  |
-| `npm run build`       | compile to `dist/`                                        |
-| `npm start`           | run `dist/server.js`                                      |
-| `npm run test:run`    | all Vitest tests once (needs MongoDB rs0 and `.env.test`) |
-| `npm run lint`        | ESLint                                                    |
-| `npm run typecheck`   | `tsc --noEmit`                                            |
-| `npm run format`      | Prettier write (`format:check` only checks)               |
-| `npm run seed`        | seed local users (`seed:reset` drops the database first)  |
-| `npm run verify -- …` | drive the built API like a client (see below)             |
+| Command                            | What it does                                              |
+| ---------------------------------- | --------------------------------------------------------- |
+| `npm run dev`                      | API with reload on `PORT` (default 3000)                  |
+| `npm run build`                    | compile to `dist/`                                        |
+| `npm start`                        | apply pending migrations, then run `dist/server.js`       |
+| `npm run migrate:up`               | apply pending migrations (`migrate:down` undoes the last) |
+| `npm run migrate:status`           | list migrations and when each was applied                 |
+| `npm run migrate:create -- <name>` | new numbered migration in `migrations/`                   |
+| `npm run test:run`                 | all Vitest tests once (needs MongoDB rs0 and `.env.test`) |
+| `npm run lint`                     | ESLint                                                    |
+| `npm run typecheck`                | `tsc --noEmit`                                            |
+| `npm run format`                   | Prettier write (`format:check` only checks)               |
+| `npm run seed`                     | seed local users (`seed:reset` empties the data first)    |
+| `npm run verify -- …`              | drive the built API like a client (see below)             |
 
-`seed` and `seed:reset` change the database in `.env`. Run them only against a local database.
+`seed` and `seed:reset` change the database in `.env`. Run them only against a local database. `seed` refuses `NODE_ENV=production`, and `seed:reset` refuses a host that is not local; it empties the collections but keeps the `changelog` and the indexes.
+
+## Migrations
+
+Every schema or index change ships as a numbered script in `migrations/` (`migrate-mongo`, settings in `migrate-mongo-config.js`, which reads `MONGO_URI`). `npm start` applies pending ones before the app starts, and the app refuses to listen when a migration is pending, a required index is missing, or MongoDB is not a replica set primary (`src/core/db/`). A migration never changes after it has run: add a new one. `npm run migrate:create -- <name>` makes a timestamped file: rename it to the next number (`0002-<name>.js`); a test checks the numbering. `src/core/db/requiredIndexes.ts` lists the indexes the start-up check needs.
 
 ## Tests
 
-Vitest and Supertest. The setup file refuses to run unless the database name contains `test`, and it empties every collection after each test. Tests for a module live in `src/mods/<module>/tests/`; shared checks live in `src/core/tests/`.
+Vitest and Supertest. Each run creates its own database `hollow-hall-test-<id>` on the replica set from `.env.test`, migrates it, runs the files one at a time, and drops it. The setup refuses to run (before any delete) unless `NODE_ENV` is `test`, the host is local, the name matches `hollow-hall-test[-id]`, and MongoDB is a replica set primary. It empties every collection after each test except `changelog`. Fixtures (`src/tests/fixtures/`) build ERD-shaped users, events, holds, payments, bookings and enquiries, and a fake clock. Tests for a module live in `src/mods/<module>/tests/`; shared checks live in `src/core/tests/`.
 
 ## Verify
 
