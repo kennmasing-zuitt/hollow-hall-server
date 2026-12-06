@@ -1,10 +1,12 @@
 import type { Request, Response } from 'express';
 import { exampleService } from '../../../service/index.js';
-import { PaginationSchema } from '../../../../../shared/pagination.js';
+import { ExampleDto, ExampleIdParams, toExampleDto } from '../dto/example.dto.js';
 
-export const readExample = async (req: Request, res: Response) => {
-    const pagination = PaginationSchema.parse(req.query);
-
-    const paginatedUsers = await exampleService.readExample(pagination);
-    res.json(paginatedUsers);
+export const readExample = async (
+    req: Request,
+    res: Response<{ doc: ExampleDto }>,
+): Promise<void> => {
+    const { id } = req.validatedParams as ExampleIdParams;
+    const example = await exampleService.readExample(id);
+    res.json({ doc: toExampleDto(example) });
 };

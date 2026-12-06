@@ -1,15 +1,9 @@
 import { NotFoundError } from '../../../shared/errors/AppError.js';
-import { Example, UpdateExampleData } from '../db/_example.types.js';
+import { Example, UpdateExampleData } from '../db/example.types.js';
 import { exampleRepository } from '../db/repository/index.js';
 
-export const updateExample = async (data: UpdateExampleData): Promise<Example | null> => {
-    const updatedExample = exampleRepository.updateExample({
-        _id: data._id,
-        firstName: data.firstName,
-        lastName: data.lastName,
-    });
-
-    if (!updatedExample) throw new NotFoundError('Example not found');
-
-    return updatedExample;
+export const updateExample = async (id: string, data: UpdateExampleData): Promise<Example> => {
+    const updated = await exampleRepository.updateExample(id, data);
+    if (!updated) throw new NotFoundError('Example not found.');
+    return updated;
 };

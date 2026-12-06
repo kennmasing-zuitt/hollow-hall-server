@@ -1,10 +1,9 @@
 import type { Request, Response } from 'express';
 import { exampleService } from '../../../service/index.js';
+import { ExampleIdParams } from '../dto/example.dto.js';
 
-export const deleteExample = async (req: Request, res: Response) => {
-    const { _id } = req.body;
-
-    await exampleService.deleteExample(_id);
-
-    res.status(204).json({ message: 'Deleted' });
+export const deleteExample = async (req: Request, res: Response): Promise<void> => {
+    const { id } = req.validatedParams as ExampleIdParams;
+    await exampleService.deleteExample(id);
+    res.status(204).end();
 };

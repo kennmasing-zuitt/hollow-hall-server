@@ -1,6 +1,6 @@
-import { PublicExample } from '../_example.types.js';
+import { Example } from '../example.types.js';
 import { ExampleModel } from '../example.model.js';
 
-export const findById = async (_id: string): Promise<PublicExample | null> => {
-    return ExampleModel.findOne({ _id });
+export const findById = async (id: string): Promise<Example | null> => {
+    return ExampleModel.findById(id).lean<Example>();
 };

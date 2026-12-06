@@ -4,19 +4,33 @@ export class AppError extends Error {
         public code: string,
         message: string,
         public details?: unknown,
+        public errors?: Record<string, string>,
     ) {
         super(message);
     }
 }
 
+export class BadRequestError extends AppError {
+    constructor(message = 'Bad request.') {
+        super(400, 'BAD_REQUEST', message);
+    }
+}
+
 export class NotFoundError extends AppError {
-    constructor(message = 'Resource not found', details?: unknown) {
-        super(404, 'NOT_FOUND', message, details);
+    constructor(message = 'Not found.') {
+        super(404, 'NOT_FOUND', message);
     }
 }
 
 export class ConflictError extends AppError {
-    constructor(message = 'Conflict', details?: unknown) {
-        super(409, 'CONFLICT', message, details);
+    constructor(message = 'Conflict.', errors?: Record<string, string>) {
+        super(409, 'CONFLICT', message, undefined, errors);
+    }
+}
+
+// Input rules failed. `errors` maps a field name to one message the client can show.
+export class ValidationError extends AppError {
+    constructor(errors: Record<string, string>, message = 'Check the highlighted fields.') {
+        super(422, 'VALIDATION_ERROR', message, undefined, errors);
     }
 }

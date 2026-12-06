@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { usersService } from '../../users/service/index.js';
+import { UserModel } from '../../users/db/user.model.js';
 import { api, registerTestUser, testUser } from './auth.helpers.js';
 import { AUTH_URLS } from '../rest/routes/paths.js';
-
-// const AUTH_URLS.register = '/api/v1/auth/register';
+import { authService } from '../service/index.js';
 
 describe(`POST ${AUTH_URLS.register}`, () => {
     it('creates a user without returning the password', async () => {
@@ -17,11 +17,60 @@ describe(`POST ${AUTH_URLS.register}`, () => {
         expect(user!.password).not.toBe(testUser.password);
     });
 
-    it('rejects a duplicate email with 409 EMAIL_TAKEN', async () => {
+    it('rejects a duplicate email with 409 and errors.email', async () => {
         await registerTestUser(); // seed via service
         const res = await api().post(AUTH_URLS.register).send(testUser); // hit the route
 
         expect(res.status).toBe(409);
-        expect(res.body.error.code).toBe('EMAIL_TAKEN');
+        expect(res.body).toEqual({
+            message: 'An account with this email already exists.',
+            errors: { email: 'An account with this email already exists.' },
+        });
+    });
+
+    it('rejects an invalid email with 422 and errors.email', async () => {
+        const res = await api()
+            .post(AUTH_URLS.register)
+            .send({ ...testUser, email: 'not-an-email' });
+
+        expect(res.status).toBe(422);
+        expect(res.body.message).toBe('Check the highlighted fields.');
+        expect(res.body.errors).toHaveProperty('email');
+    });
+
+    it('rejects a short password with 422 and errors.password', async () => {
+        const res = await api()
+            .post(AUTH_URLS.register)
+            .send({ ...testUser, password: 'short' });
+
+        expect(res.status).toBe(422);
+        expect(res.body.errors).toHaveProperty('password');
+    });
+
+    it('lets one of two simultaneous sign-ups with the same email win', async () => {
+        await UserModel.init(); // the unique index must exist for the race to be decided by it
+
+        const results = await Promise.all([
+            api().post(AUTH_URLS.register).send(testUser),
+            api().post(AUTH_URLS.register).send(testUser),
+        ]);
+
+        expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+        const loser = results.find((r) => r.status === 409)!;
+        expect(loser.body.errors).toHaveProperty('email');
+        expect(await UserModel.countDocuments({ email: testUser.email })).toBe(1);
+    });
+});
+
+describe('authService.register', () => {
+    it('turns a duplicate-key error from the unique index into the 409 email error', async () => {
+        await UserModel.init();
+        await registerTestUser();
+        // Pretend the pre-check missed the user (the race): only the index can reject it now.
+        vi.spyOn(usersService, 'findByEmail').mockResolvedValueOnce(null);
+
+        await expect(
+            authService.register(testUser.name, testUser.email, testUser.password),
+        ).rejects.toMatchObject({ status: 409, errors: { email: expect.any(String) } });
     });
 });
