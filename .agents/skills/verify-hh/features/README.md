@@ -4,39 +4,51 @@ One file per API feature: what it is, how a client reaches it, how to drive it w
 
 Routes are `METHOD path` as the product app mounts them (map-check reads them from the source). The `_example` template is not mounted; its tests mount it themselves.
 
-| Route                                | Feature                                                | Tickets        |
-| ------------------------------------ | ------------------------------------------------------ | -------------- |
-| `GET /health`                        | [Health check](health.md)                              | EBS-52         |
-| `POST /api/v1/auth/lookup`           | [Email lookup](auth-lookup.md)                         | EBS-55         |
-| `POST /api/v1/auth/register`         | [Registration](auth-register.md)                       | EBS-52, EBS-55 |
-| `POST /api/v1/auth/sign-in`          | [Sign-in](auth-sign-in.md)                             | EBS-51         |
-| `POST /api/v1/auth/forgot-password`  | [Password reset](auth-password-reset.md)               | EBS-73         |
-| `POST /api/v1/auth/reset-password`   | [Password reset](auth-password-reset.md)               | EBS-73         |
-| `POST /api/v2/auth/lookup`           | [API versioning](api-versioning.md)                    | EBS-55         |
-| `POST /api/v2/auth/register`         | [API versioning](api-versioning.md)                    | EBS-50         |
-| `POST /api/v2/auth/sign-in`          | [API versioning](api-versioning.md)                    | EBS-51         |
-| `POST /api/v2/auth/forgot-password`  | [API versioning](api-versioning.md)                    | EBS-73         |
-| `POST /api/v2/auth/reset-password`   | [API versioning](api-versioning.md)                    | EBS-73         |
-| `GET /api/v1/account/profile`        | [Own profile and photo](account-profile.md)            | EBS-57         |
-| `PATCH /api/v1/account/profile`      | [Own profile and photo](account-profile.md)            | EBS-57         |
-| `POST /api/v1/account/profile/photo` | [Own profile and photo](account-profile.md)            | EBS-57         |
-| `GET /api/v1/events`                 | [Public events: model and discovery](events-public.md) | EBS-58         |
-| `GET /api/v1/events/search`          | [Public events: model and discovery](events-public.md) | EBS-58         |
-| `GET /api/v1/events/pick`            | [Public events: model and discovery](events-public.md) | EBS-58         |
-| `GET /api/v1/events/:id`             | [Public events: model and discovery](events-public.md) | EBS-58         |
-| `GET /api/v2/events`                 | [API versioning](api-versioning.md)                    | EBS-58         |
-| `GET /api/v2/events/search`          | [API versioning](api-versioning.md)                    | EBS-58         |
-| `GET /api/v2/events/pick`            | [API versioning](api-versioning.md)                    | EBS-58         |
-| `GET /api/v2/events/:id`             | [API versioning](api-versioning.md)                    | EBS-58         |
-| `GET /api/v1/auth/csrf`              | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
-| `GET /api/v1/auth/me`                | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
-| `POST /api/v1/auth/sign-out`         | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
-| `GET /api/v2/auth/csrf`              | [API versioning](api-versioning.md)                    | EBS-56         |
-| `GET /api/v2/auth/me`                | [API versioning](api-versioning.md)                    | EBS-56         |
-| `POST /api/v2/auth/sign-out`         | [API versioning](api-versioning.md)                    | EBS-56         |
-| `GET /api/v2/account/profile`        | [API versioning](api-versioning.md)                    | EBS-57         |
-| `PATCH /api/v2/account/profile`      | [API versioning](api-versioning.md)                    | EBS-57         |
-| `POST /api/v2/account/profile/photo` | [API versioning](api-versioning.md)                    | EBS-57         |
+| Route                                   | Feature                                                | Tickets        |
+| --------------------------------------- | ------------------------------------------------------ | -------------- |
+| `GET /health`                           | [Health check](health.md)                              | EBS-52         |
+| `POST /api/v1/auth/lookup`              | [Email lookup](auth-lookup.md)                         | EBS-55         |
+| `POST /api/v1/auth/register`            | [Registration](auth-register.md)                       | EBS-52, EBS-55 |
+| `POST /api/v1/auth/sign-in`             | [Sign-in](auth-sign-in.md)                             | EBS-51         |
+| `POST /api/v1/auth/forgot-password`     | [Password reset](auth-password-reset.md)               | EBS-73         |
+| `POST /api/v1/auth/reset-password`      | [Password reset](auth-password-reset.md)               | EBS-73         |
+| `POST /api/v2/auth/lookup`              | [API versioning](api-versioning.md)                    | EBS-55         |
+| `POST /api/v2/auth/register`            | [API versioning](api-versioning.md)                    | EBS-50         |
+| `POST /api/v2/auth/sign-in`             | [API versioning](api-versioning.md)                    | EBS-51         |
+| `POST /api/v2/auth/forgot-password`     | [API versioning](api-versioning.md)                    | EBS-73         |
+| `POST /api/v2/auth/reset-password`      | [API versioning](api-versioning.md)                    | EBS-73         |
+| `GET /api/v1/account/profile`           | [Own profile and photo](account-profile.md)            | EBS-57         |
+| `PATCH /api/v1/account/profile`         | [Own profile and photo](account-profile.md)            | EBS-57         |
+| `POST /api/v1/account/profile/photo`    | [Own profile and photo](account-profile.md)            | EBS-57         |
+| `GET /api/v1/events`                    | [Public events: model and discovery](events-public.md) | EBS-58         |
+| `GET /api/v1/events/search`             | [Public events: model and discovery](events-public.md) | EBS-58         |
+| `GET /api/v1/events/pick`               | [Public events: model and discovery](events-public.md) | EBS-58         |
+| `GET /api/v1/events/:id`                | [Public events: model and discovery](events-public.md) | EBS-58         |
+| `GET /api/v2/events`                    | [API versioning](api-versioning.md)                    | EBS-58         |
+| `GET /api/v2/events/search`             | [API versioning](api-versioning.md)                    | EBS-58         |
+| `GET /api/v2/events/pick`               | [API versioning](api-versioning.md)                    | EBS-58         |
+| `GET /api/v2/events/:id`                | [API versioning](api-versioning.md)                    | EBS-58         |
+| `GET /api/v1/admin/events`              | [Admin: event editing and publishing](admin-events.md) | EBS-59         |
+| `POST /api/v1/admin/events`             | [Admin: event editing and publishing](admin-events.md) | EBS-59         |
+| `GET /api/v1/admin/events/pick`         | [Admin: event editing and publishing](admin-events.md) | EBS-59         |
+| `GET /api/v1/admin/events/:id`          | [Admin: event editing and publishing](admin-events.md) | EBS-59         |
+| `PATCH /api/v1/admin/events/:id`        | [Admin: event editing and publishing](admin-events.md) | EBS-59         |
+| `POST /api/v1/admin/events/:id/publish` | [Admin: event editing and publishing](admin-events.md) | EBS-59         |
+| `GET /api/v2/admin/events`              | [API versioning](api-versioning.md)                    | EBS-59         |
+| `POST /api/v2/admin/events`             | [API versioning](api-versioning.md)                    | EBS-59         |
+| `GET /api/v2/admin/events/pick`         | [API versioning](api-versioning.md)                    | EBS-59         |
+| `GET /api/v2/admin/events/:id`          | [API versioning](api-versioning.md)                    | EBS-59         |
+| `PATCH /api/v2/admin/events/:id`        | [API versioning](api-versioning.md)                    | EBS-59         |
+| `POST /api/v2/admin/events/:id/publish` | [API versioning](api-versioning.md)                    | EBS-59         |
+| `GET /api/v1/auth/csrf`                 | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
+| `GET /api/v1/auth/me`                   | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
+| `POST /api/v1/auth/sign-out`            | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
+| `GET /api/v2/auth/csrf`                 | [API versioning](api-versioning.md)                    | EBS-56         |
+| `GET /api/v2/auth/me`                   | [API versioning](api-versioning.md)                    | EBS-56         |
+| `POST /api/v2/auth/sign-out`            | [API versioning](api-versioning.md)                    | EBS-56         |
+| `GET /api/v2/account/profile`           | [API versioning](api-versioning.md)                    | EBS-57         |
+| `PATCH /api/v2/account/profile`         | [API versioning](api-versioning.md)                    | EBS-57         |
+| `POST /api/v2/account/profile/photo`    | [API versioning](api-versioning.md)                    | EBS-57         |
 
 Every POST, PUT, PATCH and DELETE under `/api` needs the `X-CSRF-Token` header ([Cookie session and CSRF](auth-session.md), EBS-56). `npm run verify -- api` fetches the token for you.
 
