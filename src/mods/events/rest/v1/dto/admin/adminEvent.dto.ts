@@ -1,6 +1,6 @@
 import type { EventRecord, TierRecord } from '../../../../db/event.types.js';
 import { isEventClosed } from '../../../../service/availability.js';
-import { centavosToPesos } from './pesos.dto.js';
+import { centavosToPesos } from '../../../../../../shared/money.js';
 
 // The admin shape the client mocks use (src/mocks/adminEvents.js): flat venue fields, pesos, blank
 // text as "", a blank instant as "", and numbers the server works out. Never sent: priceCentavos,
