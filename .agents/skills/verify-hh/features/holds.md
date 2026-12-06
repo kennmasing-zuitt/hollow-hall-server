@@ -1,0 +1,60 @@
+# Holds: create, read, change, release
+
+Tickets: EBS-61. A signed-in buyer holds tickets for a short time, reads the hold, changes the tickets and gives them back. Not here: payment and `payment-options` (EBS-63), the expiry timer (EBS-62), bookings (EBS-64).
+
+Routes: `POST /api/v1/holds`, `GET /api/v1/holds/:id`, `PUT /api/v1/holds/:id`, `DELETE /api/v1/holds/:id` (and their `/api/v2` twins)
+
+## Sub-features
+
+- `src/mods/holds/` (`holdsModule`, base `/holds`, registered in `src/mods/index.ts`). Flow: route (`authenticate`), controller (HTTP and DTO only), `holdsService`, `holdsRepository`, model. CSRF is global: every write needs `X-CSRF-Token` (403 `Invalid CSRF token.`), no session is 401 `Sign in required.`.
+- Body: `{ eventId, tierId, qty }` or `{ eventId, lines: [{ tierId, qty }] }`; PUT takes `{ lines }`. Zod checks the shape: `qty` is a whole number from 0 (a string, `null`, a fraction or a missing `qty` is 422). The same tier twice is added together, a line of 0 is dropped, then the order rule: 1 to 6 tickets in total and 1 to 5 tiers, else 422 `{ message: "Choose between 1 and 6 tickets.", errors: { qty } }`. An empty create or update is 422 (the client mock allowed an empty PUT; the ticket wins, the client calls DELETE).
+- Prices, names, inclusions and tier type come from the event, read in the same transaction. A `price`, `total`, `userId` or `purchaser` in the body is ignored. The purchaser is the signed-in user's name, e-mail and mobile.
+- Stock: one conditional `updateOne` on the event (`eventsService.reserveStock`): every tier must still have `remaining >= qty`, then `remaining` goes down. No match is 409, so `remaining` never goes below 0. Insert and reserve are in one transaction: any failure puts the stock back.
+- Errors: 404 `Event not found.` (bad id, missing, draft), 409 `Those tickets are not available any more.` (unknown or enquiry tier, cancelled or started event, sales not open or over, sold out, last tickets taken first), 422 more than what is left (`Choose between 1 and N tickets.`, `errors.qty`), 404 `Hold not found.` (missing, bad id or someone else's: the same body), 410 `This hold has ended.` (PUT on a released, expired, overdue or paid hold).
+- Deadline: now + the longest hold time of the chosen tiers (GA 20, VIP 30 minutes, `holdMinutes` stored). PUT never changes `expiresAt` or `holdMinutes`. TODO(EBS-61): no cap at the show start or the sales close (open point on the ticket).
+- PUT moves stock by the difference only. A tier that needs more tickets must be on sale with enough left (own tickets count as available); keeping or reducing needs no availability, so a buyer can always keep what they hold.
+- DELETE: 204 and the tickets come back once. An overdue active hold ends as `expired` (request-time expiry), a live one as `released`; an ended or paid hold is left alone (204); someone else's is 404. TODO(EBS-63): skip a hold whose payment is `processing` (payment lease).
+- Idempotency: optional `Idempotency-Key` header (1 to 100 characters, else 422). The same user and key returns the first hold with 200 and makes no second reservation; another user's key is separate. CORS allows the header. A repeat does not compare bodies (known gap).
+- Answer `{ hold }`: `id, eventId, status, expiresAt, holdMinutes, event {id, title, startsAt, venue, acts, doorsAt, tiers (public shape, remaining now)}, purchaser, items [{tierId, name, qty, unitPrice, inclusions}], qty, total, lines [{label, amount}], currency, createdAt, serverNow` and the first line as `tierId` / `tier {id, name, type, vip, inclusions}`. Pesos, never centavos; never `userId` or `idempotencyKey`. `status` reads `expired` once the deadline has passed.
+- Statechart rules: 1 stock is conserved and 2 never oversold (the conditional reserve, the one-time return in `endHold`), 3 a paid hold cannot be changed or released, 6 a PUT on an overdue hold is 410. Rules 4 and 5 (money) belong to EBS-63.
+
+## How to get to it (user POV)
+
+- A buyer picks tickets on an event page and goes to checkout: the page makes the hold (`POST /holds`), shows the countdown from `expiresAt` and `serverNow`, changes the quantities (`PUT`), and gives them up with "Cancel" (`DELETE`). The client mock (`src/mocks/holds.js`) still answers until its wiring card.
+
+## Driving it with verify-hh
+
+```bash
+npm run verify -- up --label EBS-61
+npm run verify -- seed-events --holds      # the 21 events + 65f000000000000000000027 "Verify Holds" (GA 100, VIP 50, last 1)
+npm run verify -- sign-in-as cust@example.com --jar cust
+npm run verify -- sign-in-as other@example.com --jar other
+H=65f000000000000000000027
+npm run verify -- api POST /api/v1/holds '{"eventId":"'$H'","tierId":"ga","qty":2}' --jar cust --expect 201
+npm run verify -- api POST /api/v1/holds '{"eventId":"'$H'","lines":[{"tierId":"ga","qty":2},{"tierId":"vip","qty":1},{"tierId":"ga","qty":1}]}' --jar cust --expect 201   # holdMinutes 30, one ga line of 3
+npm run verify -- api POST /api/v1/holds '{"eventId":"'$H'","lines":[{"tierId":"ga","qty":4},{"tierId":"vip","qty":3}]}' --jar cust --expect 422
+npm run verify -- api POST /api/v1/holds '{"eventId":"65f000000000000000000025","tierId":"skybox","qty":1}' --jar cust --expect 409
+npm run verify -- api POST /api/v1/holds '{"eventId":"'$H'","tierId":"ga","qty":1}' --jar cust --csrf none --expect 403
+npm run verify -- api GET /api/v1/holds/<id> --jar cust --expect 200      # --jar other --expect 404
+npm run verify -- api PUT /api/v1/holds/<id> '{"lines":[{"tierId":"ga","qty":3}]}' --jar cust --expect 200
+npm run verify -- api DELETE /api/v1/holds/<id> --jar cust --expect 204   # twice; then PUT --expect 410
+npm run verify -- api GET /api/v1/events/$H --expect 200                  # tiers[].remaining after each step
+npm run verify -- flow holds && npm run verify -- flow logging && npm run verify -- flow events
+npm run verify -- map-check
+```
+
+`flow holds` seeds the 21 events and adds the Verify Holds event, empties the `holds` of the verify database (it checks the database name), signs in two customers, and drives the four routes and their v2 twins. Its last step removes the holds and that event again, because `flow admin-events` and `flow enquiries` check that no hold exists. The saved raw output of a run is in the ticket folder `EBS-61/verify/` (`api-holds.txt`, `flow-*.txt`).
+
+## What proves it works
+
+- `flow holds`: 61 steps, every one ok. It covers 401 and CSRF 403, 201 in both body forms (20 minutes for GA, 30 for mixed, one merged GA line, prices from the database), 6 tickets, the Idempotency-Key replay (200, same id, no second reservation), 422 (7 in total, empty, all zeros, 1.5, `"2"`, -1, more than is left, no event id), 404 (missing, malformed, draft), 409 (Skybox, cancelled, sold out, both sales windows, unknown tier, last ticket taken), read (own, foreign 404, malformed 404, 401), change (same `expiresAt`, 422, 409, 404, 403), release (204 twice, stock returned once, then PUT 410 and GET `released`), v2 twins, and stock conserved with no payment or booking written.
+- `npm run verify -- api`: 40 calls, each matched its `--expect` (`EBS-61/verify/api-holds.txt`); GA `remaining` 100 -> 88 after the holds and the change, 91 after the release, 100 after the cleanup.
+- `flow logging` (41), `flow events` (36), `flow admin-events` (55), `flow enquiries` (60) and `flow smoke` (20) still pass. `doctor` has a check that the module is mounted.
+- Vitest: `src/mods/holds/tests/` (`createHold`, `orderLimits`, `getHold`, `updateHold`, `releaseHold`, `holdConcurrency` with competing POST, PUT, DELETE and the same key, `holdsCsrf`, `holdLogSafety` with the `captureLogs` gate) and `src/mods/events/tests/reserveStock.test.ts`.
+
+## Gotchas
+
+- `seed-events` without `--holds` does not add the Verify Holds event; `flow holds` adds it itself.
+- A manual run leaves holds in the verify database. Release them (DELETE) before you run another flow, or run `flow holds`, which empties the holds first.
+- Hold times use the API process clock; a hold read after `expiresAt` shows `expired` even before anything has ended it. The tickets of an expired hold come back when it is deleted (request-time) or, from EBS-62, when the timer runs.
+- The client's `ORDER_MAX` is still 4 in the mock; the server limit is 6 (the ticket).

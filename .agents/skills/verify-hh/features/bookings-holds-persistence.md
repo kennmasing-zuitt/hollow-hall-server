@@ -1,6 +1,6 @@
 # Holds and bookings: persistence, snapshots and indexes
 
-Ticket: EBS-60. Not a route: the data layer under holds and bookings. Routes: none. EBS-61 (hold routes), EBS-62 (expiry timer), EBS-63 (payment), EBS-64 (booking reads) and EBS-65 (cancel) build on it, so `holds` and `bookings` are not in `src/mods/index.ts` yet.
+Ticket: EBS-60. Not a route: the data layer under holds and bookings. Routes: none. EBS-61 (hold routes, now built: [holds.md](holds.md)), EBS-62 (expiry timer), EBS-63 (payment), EBS-64 (booking reads) and EBS-65 (cancel) build on it, so `bookings` is not in `src/mods/index.ts` yet (`holds` is, since EBS-61).
 
 ## Sub-features
 
@@ -23,7 +23,7 @@ npm run verify -- doctor                       # "migrations: none pending", "re
 MONGO_URI=<mongoUri from .verify/server.json> npm run migrate:status   # 0006-holds-bookings-indexes.js applied
 npm run verify -- api GET /health --expect 200
 npm run verify -- api GET /api/v1/events --expect 200      # the stock export did not change the events API
-npm run verify -- api GET /api/v1/holds/000000000000000000000000 --expect 404      # no hold route yet
+npm run verify -- api GET /api/v1/holds/000000000000000000000000 --expect 401      # hold routes: EBS-61, see holds.md (404 here before that ticket)
 npm run verify -- api GET /api/v1/bookings --expect 404                           # no booking route yet
 npm run verify -- flow logging                 # no secret reaches the server log
 npm run verify -- flow events && npm run verify -- flow admin-events

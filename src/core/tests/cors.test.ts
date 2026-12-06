@@ -24,6 +24,19 @@ describe('CORS', () => {
         );
     });
 
+    it('allows the Idempotency-Key header of the hold routes in the preflight (EBS-61)', async () => {
+        const res = await request(createApp())
+            .options('/api/v1/holds')
+            .set('Origin', trusted)
+            .set('Access-Control-Request-Method', 'POST')
+            .set('Access-Control-Request-Headers', 'content-type,x-csrf-token,idempotency-key');
+
+        expect(res.status).toBe(204);
+        expect(res.headers['access-control-allow-headers']?.toLowerCase()).toContain(
+            'idempotency-key',
+        );
+    });
+
     it('gives a foreign origin no CORS headers, and no 500', async () => {
         const res = await request(createApp())
             .options(AUTH_URLS.register)
