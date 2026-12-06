@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../../../core/loaders/app.js';
 import { authModule } from '../../auth/index.js';
 import { exampleModule } from '../index.js';
-import { EXAMPLE_URLS } from '../rest/routes/paths.js';
+import { EXAMPLE_URLS } from '../rest/v1/paths.js';
 
 // The example module is a template: it is mounted here only, never in the product app.
 const app = createApp({ mods: [authModule, exampleModule] });

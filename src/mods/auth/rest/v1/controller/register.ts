@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import { authService } from '../../../service/index.js';
-import { RegisterInput } from '../../../../users/db/zod/auth.zod.js';
+import { RegisterInput } from '../dto/auth.dto.js';
 import { BodyRequest } from '../../../../../shared/types/http.types.js';
 
 export const register = async (req: BodyRequest<RegisterInput>, res: Response) => {

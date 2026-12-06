@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { validate } from '../../../../core/middleware/validate.js';
 import { PaginationSchema } from '../../../../shared/pagination.js';
-import { EXAMPLE_PATHS } from '../routes/paths.js';
+import { EXAMPLE_PATHS } from './paths.js';
 import { exampleController } from './controllers/index.js';
 import { ExampleIdParams, ExampleInput, ExampleUpdateInput } from './dto/example.dto.js';
 
