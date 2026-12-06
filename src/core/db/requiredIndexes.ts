@@ -64,6 +64,13 @@ export const REQUIRED_INDEXES: readonly RequiredIndex[] = [
     },
 
     { collection: 'enquiries', name: 'ref_1', key: { ref: 1 }, unique: true },
+    // EBS-68, migration 0007: the admin inbox by status (newest first) and one tier's enquiries.
+    {
+        collection: 'enquiries',
+        name: 'status_1_createdAt_-1_ref_-1',
+        key: { status: 1, createdAt: -1, ref: -1 },
+    },
+    { collection: 'enquiries', name: 'eventId_1_tierId_1', key: { eventId: 1, tierId: 1 } },
 
     { collection: 'passwordResets', name: 'tokenHash_1', key: { tokenHash: 1 }, unique: true },
     { collection: 'passwordResets', name: 'expiresAt_1', key: { expiresAt: 1 }, ttlSeconds: 0 },

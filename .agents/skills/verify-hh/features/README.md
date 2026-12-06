@@ -40,6 +40,12 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `GET /api/v2/admin/events/:id`          | [API versioning](api-versioning.md)                    | EBS-59         |
 | `PATCH /api/v2/admin/events/:id`        | [API versioning](api-versioning.md)                    | EBS-59         |
 | `POST /api/v2/admin/events/:id/publish` | [API versioning](api-versioning.md)                    | EBS-59         |
+| `POST /api/v1/enquiries`                | [Skybox enquiries](skybox-enquiry.md)                  | EBS-68         |
+| `GET /api/v1/admin/enquiries`           | [Admin: enquiry inbox and detail](admin-enquiries.md)  | EBS-68         |
+| `GET /api/v1/admin/enquiries/:id`       | [Admin: enquiry inbox and detail](admin-enquiries.md)  | EBS-68         |
+| `POST /api/v2/enquiries`                | [API versioning](api-versioning.md)                    | EBS-68         |
+| `GET /api/v2/admin/enquiries`           | [API versioning](api-versioning.md)                    | EBS-68         |
+| `GET /api/v2/admin/enquiries/:id`       | [API versioning](api-versioning.md)                    | EBS-68         |
 | `GET /api/v1/auth/csrf`                 | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
 | `GET /api/v1/auth/me`                   | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
 | `POST /api/v1/auth/sign-out`            | [Cookie session and CSRF](auth-session.md)             | EBS-56         |

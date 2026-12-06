@@ -2,6 +2,7 @@
 // Seeds the fixed events first (the same set as `flow events`), signs an administrator and a
 // customer in, then drives every admin route with its success and its main failures.
 import { EVENT_IDS } from '../fixtures/events.mjs';
+import { resetEnquiries } from './enquiries.mjs';
 import { seedEvents } from './events.mjs';
 
 const BASE = '/api/v1/admin/events';
@@ -48,6 +49,8 @@ export function adminEventsFlow({ withVerifyDb, signInAs, Browser }) {
                 name: 'seed the verify database and sign in an administrator and a customer',
                 custom: async (ctx) => {
                     const { inserted } = await withVerifyDb((db) => seedEvents(db));
+                    // `flow enquiries` leaves rows; this flow proves its routes write none
+                    await withVerifyDb((db) => resetEnquiries(db));
                     ctx.admin = new Browser(ctx.browser.origin);
                     ctx.customer = new Browser(ctx.browser.origin);
                     ctx.anon = new Browser(ctx.browser.origin);
