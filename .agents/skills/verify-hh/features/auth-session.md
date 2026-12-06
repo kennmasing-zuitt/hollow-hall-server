@@ -1,6 +1,6 @@
 # Cookie session and CSRF
 
-Tickets: EBS-56. Routes: `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /api/v1/auth/sign-out` (and their `/api/v2` twins). Sign-in is a cookie session. Register (EBS-55) and sign-in (EBS-51, not built yet) start it (`startUserSession`).
+Tickets: EBS-56. Routes: `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /api/v1/auth/sign-out` (and their `/api/v2` twins). Sign-in is a cookie session. Register (EBS-55) and [Sign-in](auth-sign-in.md) (EBS-51) start it (`startUserSession`).
 
 ## Sub-features
 
@@ -50,5 +50,5 @@ npm run verify -- flow session
 
 - The cookie is Secure and the verify server speaks http. The server only sets it when the request says `X-Forwarded-Proto: https` (TRUST_PROXY=1); `api` and the Supertest client add it. A plain `curl` over http gets no cookie.
 - Supertest's agent never sends a Secure cookie back over http: tests use `src/tests/sessionClient.ts`, which keeps the cookie and token itself.
-- `sign-in-as` is a stand-in until the sign-in route exists. It writes into the `users` collection (`firstName`, `lastName`, `role`) and its `passwordHash` is not a valid hash, so nobody can sign in with a password as that user.
+- `sign-in-as` (verify only) is no longer the only way in: `POST /auth/sign-in` is real (EBS-51). It stays for flows that need a user with a role or a session without a password. It writes into the `users` collection (`firstName`, `lastName`, `role`) and its `passwordHash` is not a valid hash, so nobody can sign in with a password as that user.
 - A request stopped by the CSRF check or the origin guard is logged with route `(unmatched)`: it never reached the router.
