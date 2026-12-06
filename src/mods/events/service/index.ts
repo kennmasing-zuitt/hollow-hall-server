@@ -6,6 +6,7 @@ import { getPublicEvent } from './getPublicEvent.js';
 import { commitStock, returnStock } from './heldStock.js';
 import { listUpcoming } from './listUpcoming.js';
 import { searchEvents } from './searchEvents.js';
+import { eventSummaries } from './eventSummaries.js';
 
 export const eventsService = {
     // The admin routes share this service with the public ones
@@ -13,6 +14,8 @@ export const eventsService = {
     // For holds and bookings (EBS-60): called inside the caller's transaction
     bookingSnapshot,
     commitStock,
+    // For the enquiry inbox (EBS-68): title, start and venue of events, any status
+    eventSummaries,
     getPick,
     getPublicEvent,
     listUpcoming,

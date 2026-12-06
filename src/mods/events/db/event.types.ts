@@ -17,3 +17,6 @@ export type EventRecord = Omit<StoredEvent, 'startsAt' | 'venue' | 'title'> & {
     venue: NonNullable<StoredEvent['venue']>;
 };
 export type TierRecord = EventRecord['tiers'][number];
+
+// Just enough of an event to show it inside another record (title, start and venue)
+export type EventSummary = Pick<EventRecord, '_id' | 'title' | 'startsAt' | 'venue'>;

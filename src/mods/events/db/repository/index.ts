@@ -3,6 +3,7 @@ import { clearPick } from './clearPick.js';
 import { findById } from './findById.js';
 import { findCurrentPick } from './findCurrentPick.js';
 import { findPublicById } from './findPublicById.js';
+import { findSummaries } from './findSummaries.js';
 import { insertDraft } from './insertDraft.js';
 import { listAdmin } from './listAdmin.js';
 import { listFacets } from './listFacets.js';
@@ -20,6 +21,7 @@ export const eventsRepository = {
     findById,
     findCurrentPick,
     findPublicById,
+    findSummaries,
     insertDraft,
     listAdmin,
     listFacets,
