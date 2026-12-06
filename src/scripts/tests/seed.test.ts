@@ -4,7 +4,13 @@ import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { indexProblems } from '../../core/db/migrationStatus.js';
 import { insertUser } from '../../tests/fixtures/index.js';
-import { isLocalUri, resetDomainData, resetRefusal, seedRefusal } from '../seedGuards.js';
+import {
+    isLocalUri,
+    localOnlyRefusal,
+    resetDomainData,
+    resetRefusal,
+    seedRefusal,
+} from '../seedGuards.js';
 
 const run = promisify(execFile);
 
@@ -47,6 +53,15 @@ describe('seed guards', () => {
         expect(refusal).not.toContain('SENTINEL_PASSWORD');
         expect(refusal).not.toContain('db.example.com');
         expect(resetRefusal('mongodb://localhost:27017/hollow-hall')).toBeNull();
+    });
+
+    it('refuses a plain seed on a remote host, and its text never holds the URI', () => {
+        const refusal = localOnlyRefusal('mongodb://admin:***@db.example.com:27017/hollow-hall');
+
+        expect(refusal).toMatch(/Refusing to seed.*not local/);
+        expect(refusal).not.toContain('db.example.com');
+        expect(localOnlyRefusal('mongodb+srv://cluster.example.net/x')).not.toBeNull();
+        expect(localOnlyRefusal('mongodb://localhost:27017/hollow-hall')).toBeNull();
     });
 });
 
@@ -111,4 +126,19 @@ describe('seed script', () => {
         expect(result.out).not.toContain('SENTINEL_PASSWORD');
         expect(result.out).not.toContain('MongoDB connected');
     });
+
+    it.each(['development', 'test'])(
+        'exits 1 on a plain seed against a remote host (NODE_ENV=%s), without connecting',
+        async (nodeEnv) => {
+            const result = await seed([], {
+                NODE_ENV: nodeEnv,
+                MONGO_URI: 'mongodb://admin:***@db.example.com:27017/hollow-hall',
+            });
+
+            expect(result.code).toBe(1);
+            expect(result.out).toContain('Refusing to seed');
+            expect(result.out).not.toContain('SENTINEL_PASSWORD');
+            expect(result.out).not.toContain('MongoDB connected');
+        },
+    );
 });

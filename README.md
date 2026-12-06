@@ -36,11 +36,11 @@ Both files point at `mongodb://localhost:27017/<name>?replicaSet=rs0`: `hollow-h
 | `npm run seed`                     | seed local users (`seed:reset` empties the data first)    |
 | `npm run verify -- …`              | drive the built API like a client (see below)             |
 
-`seed` and `seed:reset` change the database in `.env`. Run them only against a local database. `seed` refuses `NODE_ENV=production`, and `seed:reset` refuses a host that is not local; it empties the collections but keeps the `changelog` and the indexes.
+`seed` and `seed:reset` change the database in `.env`. Run them only against a local database. `seed` and `seed:reset` both refuse `NODE_ENV=production` and a database host that is not local (they create a known admin password), and refuse before connecting; it empties the collections but keeps the `changelog` and the indexes.
 
 ## Migrations
 
-Every schema or index change ships as a numbered script in `migrations/` (`migrate-mongo`, settings in `migrate-mongo-config.js`, which reads `MONGO_URI`). `npm start` applies pending ones before the app starts, and the app refuses to listen when a migration is pending, a required index is missing, or MongoDB is not a replica set primary (`src/core/db/`). A migration never changes after it has run: add a new one. `npm run migrate:create -- <name>` makes a timestamped file: rename it to the next number (`0002-<name>.js`); a test checks the numbering. `src/core/db/requiredIndexes.ts` lists the indexes the start-up check needs.
+Every schema or index change ships as a numbered script in `migrations/` (`migrate-mongo`, settings in `migrate-mongo-config.js`, which reads `MONGO_URI`). `npm start` applies pending ones before the app starts (it needs `MONGO_URI` set: with it unset, migrate-mongo stops with its own message), and the app refuses to listen when a migration is pending, a required index is missing, or MongoDB is not a replica set primary (`src/core/db/`). A migration never changes after it has run: add a new one. `npm run migrate:create -- <name>` makes a timestamped file: rename it to the next number (`0002-<name>.js`); a test checks the numbering. `src/core/db/requiredIndexes.ts` lists the indexes the start-up check needs. Until EBS-55 moves the User model from the collection `User` to `users`, `autoIndex` stays on in every environment so the live unique email index exists.
 
 ## Tests
 

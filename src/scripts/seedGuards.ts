@@ -24,6 +24,13 @@ export function seedRefusal({ isProduction }: { isProduction: boolean }): string
     return isProduction ? 'Refusing to seed: NODE_ENV is production' : null;
 }
 
+// Seed data has a known admin password, so every seed run (not only --reset) stays on this machine.
+export function localOnlyRefusal(uri: string): string | null {
+    return isLocalUri(uri)
+        ? null
+        : 'Refusing to seed: the database host is not local (localhost, 127.0.0.1 or ::1)';
+}
+
 export function resetRefusal(uri: string): string | null {
     return isLocalUri(uri)
         ? null

@@ -7,7 +7,7 @@ import { authService } from '../mods/auth/service/index.js';
 import { connectDB, disconnectDB } from '../core/loaders/connectToMongo.js';
 import { RoleKey } from '../mods/users/db/users.enum.js';
 import { ConflictError } from '../shared/errors/AppError.js';
-import { resetDomainData, resetRefusal, seedRefusal } from './seedGuards.js';
+import { localOnlyRefusal, resetDomainData, resetRefusal, seedRefusal } from './seedGuards.js';
 
 interface SeedUser {
     name: string;
@@ -34,10 +34,11 @@ const seedUsers: SeedUser[] = [
 // ---------- Guards ----------
 const shouldReset = process.argv.includes('--reset');
 
-// Demo data only: never production, and --reset only on a local database
+// Demo data only: never production, and only on a local database (seed and --reset alike)
 const refusal =
     seedRefusal({ isProduction: env.isProduction }) ??
-    (shouldReset ? resetRefusal(env.MONGO_URI) : null);
+    (shouldReset ? resetRefusal(env.MONGO_URI) : null) ??
+    localOnlyRefusal(env.MONGO_URI);
 if (refusal) {
     logger.error(refusal);
     process.exit(1);

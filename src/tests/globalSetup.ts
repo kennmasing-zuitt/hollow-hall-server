@@ -9,9 +9,10 @@ import { TEST_DB_NAME, assertSafeTestTarget, assertSafeTestUri } from './testTar
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
     // The URI comes from vitest.config.ts (the per-run name is already in it)
-    const uri = project.config.env?.MONGO_URI;
+    const configuredUri = project.config.env?.MONGO_URI;
     const nodeEnv = project.config.env?.NODE_ENV ?? 'test';
-    if (!uri) throw new Error('Refusing to run tests: MONGO_URI is not set');
+    if (!configuredUri) throw new Error('Refusing to run tests: MONGO_URI is not set');
+    const uri: string = configuredUri;
     // Environment, host and name first: a wrong target is never even contacted
     assertSafeTestUri({ nodeEnv, uri });
 
@@ -27,9 +28,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
         await conn.close();
     }
 
-    await migrateUp(uri);
-
-    return async function teardown(): Promise<void> {
+    async function dropDatabase(): Promise<void> {
         // Never drop a database whose name is not a test name, whatever happened since
         if (!TEST_DB_NAME.test(dbName)) return;
         const drop = await mongoose.createConnection(uri).asPromise();
@@ -38,5 +37,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
         } finally {
             await drop.close();
         }
-    };
+    }
+
+    try {
+        await migrateUp(uri);
+    } catch (err) {
+        // No teardown is returned when setup throws, so clean up here
+        await dropDatabase();
+        throw err;
+    }
+
+    return dropDatabase;
 }
