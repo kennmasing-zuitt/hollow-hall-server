@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { env } from '../core/config/env.js';
 import { logger } from '../core/logger.js';
+import { safeError } from '../core/logging/safeError.js';
 import { usersService } from '../mods/users/service/index.js';
 import { authService } from '../mods/auth/service/index.js';
 import { connectDB, disconnectDB } from '../core/loaders/connectToMongo.js';
@@ -73,10 +74,10 @@ async function main() {
         const outcome = await seedUser(u);
         if (outcome === 'created') {
             created++;
-            logger.info(`Seeded ${u.email}`, { roles: u.roles });
+            logger.info('Seeded user', { roles: u.roles });
         } else {
             skipped++;
-            logger.info(`Skipped ${u.email} (already exists)`);
+            logger.info('Skipped user (already exists)', { roles: u.roles });
         }
     }
 
@@ -87,10 +88,7 @@ async function main() {
 try {
     await main();
 } catch (err) {
-    logger.error('Seeding failed', {
-        error: (err as Error).message,
-        stack: (err as Error).stack,
-    });
+    logger.error('Seeding failed', { error: safeError(err) });
     process.exitCode = 1;
 } finally {
     // Always close the connection so the process can exit

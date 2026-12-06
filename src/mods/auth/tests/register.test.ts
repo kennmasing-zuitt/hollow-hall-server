@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { usersService } from '../../users/service/index.js';
 import { UserModel } from '../../users/db/user.model.js';
 import { api, registerTestUser, testUser } from './auth.helpers.js';
 import { AUTH_URLS } from '../rest/v1/paths.js';
 import { authService } from '../service/index.js';
+import { captureLogs, expectNoSentinels, type LogCapture } from '../../../tests/logCapture.js';
 
 describe(`POST ${AUTH_URLS.register}`, () => {
     it('creates a user without returning the password', async () => {
@@ -72,5 +73,58 @@ describe('authService.register', () => {
         await expect(
             authService.register(testUser.name, testUser.email, testUser.password),
         ).rejects.toMatchObject({ status: 409, errors: { email: expect.any(String) } });
+    });
+});
+
+// Release gate for identity: a sign-up (success or failure) must leave no password or email in the log.
+describe('register log output', () => {
+    const sentinels = [
+        'SENTINEL_REG_PW_ebs54',
+        'sentinel-reg-ebs54@example.com',
+        'SENTINEL_REG_NAME',
+    ];
+    let logs: LogCapture;
+    beforeEach(() => {
+        logs = captureLogs();
+    });
+    afterEach(() => {
+        logs.restore();
+    });
+
+    it('logs no password or email on success (201) or on a duplicate (409)', async () => {
+        const body = { name: 'SENTINEL_REG_NAME', email: sentinels[1], password: sentinels[0] };
+
+        const first = await api().post(AUTH_URLS.register).send(body);
+        const second = await api().post(AUTH_URLS.register).send(body);
+
+        expect([first.status, second.status]).toEqual([201, 409]);
+        expect(logs.text()).toContain('Request finished');
+        expectNoSentinels(logs.text(), sentinels);
+    });
+
+    it('logs no password or email on a failed validation (422)', async () => {
+        const res = await api().post(AUTH_URLS.register).send({
+            name: 'SENTINEL_REG_NAME',
+            email: 'sentinel-reg-ebs54@bad',
+            password: sentinels[0],
+        });
+
+        expect(res.status).toBe(422);
+        expect(logs.text()).toContain('Request finished');
+        expectNoSentinels(logs.text(), sentinels);
+    });
+
+    it('logs no password or email when sign-up fails with an unexpected error', async () => {
+        vi.spyOn(usersService, 'findByEmail').mockRejectedValueOnce(
+            new Error(`db down for ${sentinels[1]} ${sentinels[0]}`),
+        );
+
+        const res = await api()
+            .post(AUTH_URLS.register)
+            .send({ name: 'SENTINEL_REG_NAME', email: sentinels[1], password: sentinels[0] });
+
+        expect(res.status).toBe(500);
+        expect(logs.text()).toContain('Unhandled Error');
+        expectNoSentinels(logs.text(), sentinels);
     });
 });
