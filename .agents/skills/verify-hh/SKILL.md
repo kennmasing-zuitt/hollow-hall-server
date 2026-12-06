@@ -35,8 +35,9 @@ It checks: both process groups alive, the server and Chrome answer, the build ma
 ```bash
 npm run verify -- api GET /health                              # status and JSON body
 npm run verify -- api POST /api/v1/auth/register '{"name":"A","email":"a@example.com","password":"Password123!"}' --expect 201
-npm run verify -- flow --list                                  # smoke
+npm run verify -- flow --list                                  # smoke, logging
 npm run verify -- flow smoke                                   # health, register 201/409/422, removed routes 404
+npm run verify -- flow logging                                 # sentinel secrets in URL, headers and body, then reads the server log: none leaked
 npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
 ```
 

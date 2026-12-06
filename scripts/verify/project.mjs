@@ -85,10 +85,13 @@ function stopGroupsIfUpFailed(instance, appPid) {
 
 // ---------- the API ----------
 
-async function call(origin, method, path, body) {
+async function call(origin, method, path, body, headers = {}) {
     const res = await fetch(new URL(path, origin), {
         method,
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        headers: {
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...headers,
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
@@ -98,7 +101,7 @@ async function call(origin, method, path, body) {
     } catch {
         // not JSON: keep the text
     }
-    return { status: res.status, body: json ?? (text || null) };
+    return { status: res.status, body: json ?? (text || null), headers: res.headers };
 }
 
 const originOf = (state) => new URL(state.base).origin;
@@ -116,6 +119,82 @@ function parseBody(raw) {
 }
 
 // ---------- flows ----------
+
+// ---------- flow logging: no secret reaches the server log ----------
+
+// Values that must never appear in the log. Each rides in a part of the request the old logger
+// could have printed: the query string, the cookie, authorization and CSRF headers, the body.
+const LOG_SENTINELS = {
+    query: 'SENTINEL-QS-ebs54',
+    queryUnmatched: 'SENTINEL-QS3-ebs54',
+    cookie: 'SENTINEL-COOKIE-ebs54',
+    bearer: 'SENTINEL-BEARER-ebs54',
+    csrf: 'SENTINEL-CSRF-ebs54',
+    password: 'SENTINEL-PW-ebs54',
+    password2: 'SENTINEL-PW2-ebs54',
+    emailStart: 'sentinel-ebs54-', // the e-mail address is this + a timestamp, so reruns do not collide
+    name: 'SENTINEL-NAME-ebs54',
+};
+const LOG_HEADERS = {
+    Cookie: `hh.sid=${LOG_SENTINELS.cookie}`,
+    Authorization: `Bearer ${LOG_SENTINELS.bearer}`,
+    'X-CSRF-Token': LOG_SENTINELS.csrf,
+};
+const GOOD_REQUEST_ID = 'verify-logging-ebs54';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// Reads the server log of this instance and checks it. The dev format prints
+// `<time> <level> [<id8>]: Request finished {"method":...}`.
+function loggingChecks(state) {
+    const file = join(ROOT, state.processes.app.log);
+    // the dev format colours the level: take the colour codes out before reading it
+    const log = readFileSync(file, 'utf8').replace(
+        new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'),
+        '',
+    );
+    const checks = [];
+    const add = (step, ok, detail) => checks.push({ step, ok, ...(ok ? {} : { detail }) });
+
+    const leaked = Object.values(LOG_SENTINELS).filter((value) => log.includes(value));
+    add('log has none of the sentinel values', leaked.length === 0, `found: ${leaked.join(', ')}`);
+
+    const lines = log
+        .split('\n')
+        .map((line) => /\[([^\]]+)\]: Request (finished|aborted) (\{.*\})\s*$/.exec(line))
+        .filter(Boolean)
+        .map((m) => ({ id: m[1], meta: JSON.parse(m[3]) }));
+    add('log has a request line for each call', lines.length >= 6, `${lines.length} lines`);
+    const incomplete = lines.filter(
+        ({ id, meta }) =>
+            !id ||
+            typeof meta.method !== 'string' ||
+            typeof meta.route !== 'string' ||
+            typeof meta.status !== 'number' ||
+            typeof meta.durationMs !== 'number',
+    );
+    add(
+        'every request line has requestId, method, route, status and durationMs',
+        incomplete.length === 0,
+        JSON.stringify(incomplete[0]),
+    );
+    const withQuery = lines.filter(({ meta }) => JSON.stringify(meta).includes('?'));
+    add('no request line has a query string', withQuery.length === 0, JSON.stringify(withQuery[0]));
+    const routes = lines.map(({ meta }) => `${meta.method} ${meta.route} ${meta.status}`);
+    for (const wanted of [
+        'POST /api/v1/auth/register 201',
+        'POST /api/v1/auth/register 409',
+        'POST /api/v1/auth/register 422',
+        'GET (unmatched) 404',
+    ]) {
+        add(`log has the line "${wanted}"`, routes.includes(wanted), routes.join(' | '));
+    }
+    add(
+        'the client request id is in the log (shortened to 8 characters)',
+        lines.some(({ id }) => id === GOOD_REQUEST_ID.slice(0, 8)),
+        lines.map(({ id }) => id).join(' '),
+    );
+    return checks;
+}
 
 // Each step names the router route it covers (map-check reads `route`), the request, the
 // expected status, and an optional check of the body. `ctx` carries values between steps.
@@ -217,6 +296,89 @@ export const FLOWS = {
             },
         ],
     },
+    logging: {
+        about: 'Sentinel secrets in the URL, headers and body, then the server log is read: none of them is there, and every request line has requestId, method, route, status, durationMs',
+        after: (state) => loggingChecks(state),
+        steps: [
+            {
+                name: 'health with sentinel headers and a good X-Request-Id',
+                route: 'GET /health',
+                request: () => [
+                    'GET',
+                    '/health',
+                    undefined,
+                    { ...LOG_HEADERS, 'X-Request-Id': GOOD_REQUEST_ID },
+                ],
+                status: 200,
+                check: (_b, _ctx, res) => res.headers.get('x-request-id') === GOOD_REQUEST_ID,
+            },
+            {
+                name: 'register with sentinels in query, headers and body: 201',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    `${REGISTER}?token=${LOG_SENTINELS.query}`,
+                    {
+                        name: LOG_SENTINELS.name,
+                        email: (ctx.email = `${LOG_SENTINELS.emailStart}${Date.now()}@example.com`),
+                        password: LOG_SENTINELS.password,
+                    },
+                    LOG_HEADERS,
+                ],
+                status: 201,
+                check: (b) => typeof b?.message === 'string',
+            },
+            {
+                name: 'register same email: 409',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    {
+                        name: LOG_SENTINELS.name,
+                        email: ctx.email,
+                        password: LOG_SENTINELS.password,
+                    },
+                    LOG_HEADERS,
+                ],
+                status: 409,
+                check: (b) => typeof b?.errors?.email === 'string',
+            },
+            {
+                name: 'register with bad email: 422',
+                route: 'POST /api/v1/auth/register',
+                request: () => [
+                    'POST',
+                    `${REGISTER}?csrf=${LOG_SENTINELS.csrf}`,
+                    { name: 'L', email: 'bad', password: LOG_SENTINELS.password2 },
+                    LOG_HEADERS,
+                ],
+                status: 422,
+                check: (b) => typeof b?.errors?.email === 'string',
+            },
+            {
+                name: 'unknown path with a secret in the query: 404',
+                route: null, // not a route
+                request: () => ['GET', `/api/v1/nope?secret=${LOG_SENTINELS.queryUnmatched}`],
+                status: 404,
+                check: (b) => b?.message === 'Not found.',
+            },
+            {
+                name: 'unsupported version: 404',
+                route: null, // not a route
+                request: () => ['GET', '/api/v3/auth/register'],
+                status: 404,
+                check: (b) => b?.message === 'Unsupported API version.',
+            },
+            {
+                name: 'a bad X-Request-Id is replaced by a generated one',
+                route: 'GET /health',
+                request: () => ['GET', '/health', undefined, { 'X-Request-Id': 'two words' }],
+                status: 200,
+                check: (_b, _ctx, res) => UUID.test(res.headers.get('x-request-id') ?? ''),
+            },
+        ],
+    },
 };
 
 async function runFlow(name, state) {
@@ -225,10 +387,10 @@ async function runFlow(name, state) {
     const ctx = {};
     const steps = [];
     for (const step of flow.steps) {
-        const [method, path, body] = step.request(ctx);
-        const res = await call(originOf(state), method, path, body);
+        const [method, path, body, headers] = step.request(ctx);
+        const res = await call(originOf(state), method, path, body, headers);
         const ok =
-            res.status === step.status && (!step.check || Boolean(step.check(res.body, ctx)));
+            res.status === step.status && (!step.check || Boolean(step.check(res.body, ctx, res)));
         steps.push({
             step: step.name,
             request: `${method} ${path}`,
@@ -237,6 +399,11 @@ async function runFlow(name, state) {
             ok,
             ...(ok ? {} : { body: res.body }),
         });
+    }
+    // Checks that read something other than responses (the server log), run after the steps
+    if (flow.after) {
+        await sleep(300); // let the server finish writing its log lines
+        steps.push(...flow.after(state, ctx));
     }
     const file = join(ROOT, state.evidence, `flow-${name}.json`);
     writeFileSync(
@@ -249,7 +416,7 @@ async function runFlow(name, state) {
     );
     const failed = steps.filter((s) => !s.ok).length;
     return {
-        ok: failed === 0 && steps.length === flow.steps.length,
+        ok: failed === 0 && steps.length >= flow.steps.length,
         flow: name,
         passed: steps.length - failed,
         failed,
