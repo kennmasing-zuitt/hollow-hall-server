@@ -26,6 +26,8 @@ const SERVER_ENV = {
     API_RATE_LIMIT_MAX: '10000',
     AUTH_RATE_LIMIT_MAX: '10000',
     LOOKUP_RATE_LIMIT_MAX: '10000',
+    FORGOT_PASSWORD_EMAIL_LIMIT: '10000',
+    FORGOT_PASSWORD_IP_LIMIT: '10000',
 };
 const DB_NAME = 'hollow-hall-verify';
 
@@ -404,6 +406,13 @@ const LOOKUP = '/api/v1/auth/lookup';
 const LOOKUP_V2 = '/api/v2/auth/lookup';
 const SIGN_IN = '/api/v1/auth/sign-in';
 const SIGN_IN_V2 = '/api/v2/auth/sign-in';
+const FORGOT = '/api/v1/auth/forgot-password';
+const FORGOT_V2 = '/api/v2/auth/forgot-password';
+const RESET = '/api/v1/auth/reset-password';
+const RESET_V2 = '/api/v2/auth/reset-password';
+const ME = '/api/v1/auth/me';
+const FORGOT_MESSAGE = "We've sent a reset link.";
+const GONE_MESSAGE = 'This reset link has expired or was already used.';
 const WRONG_LOGIN = 'Wrong email or password.';
 const PASSWORD = 'Password123!';
 // What register answers: { user: { id, name, email, role } }, nothing else, never a password
@@ -1026,6 +1035,326 @@ export const FLOWS = {
                 ],
                 status: 200,
                 check: (b, ctx) => isNewUser(b, ctx.email),
+            },
+        ],
+    },
+    reset: {
+        about: 'Password reset: register and sign in on two browsers, forgot-password (same 200 for a known and an unknown email, one stored SHA-256 hash, expiry +30 min), a planted known token resets (200), both browsers are signed out, the old password is dead and the new one works, the same token and an expired one are 410, 400 and 422 and CSRF 403, v2 twins',
+        steps: [
+            {
+                name: 'register a fresh user (browser A is signed in): 201',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    {
+                        firstName: 'Verify',
+                        lastName: 'User',
+                        email: (ctx.email = `v73-${Date.now()}@example.com`),
+                        password: PASSWORD,
+                    },
+                ],
+                status: 201,
+                check: (b, ctx) => isNewUser(b, ctx.email),
+            },
+            {
+                name: 'sign in on a second browser B, and make a third visitor with no sign-in',
+                route: null,
+                custom: async (ctx) => {
+                    ctx.jarB = new Browser(ctx.browser.origin);
+                    ctx.visitor = new Browser(ctx.browser.origin);
+                    const res = await ctx.jarB.request('POST', SIGN_IN, {
+                        email: ctx.email,
+                        password: PASSWORD,
+                    });
+                    const me = await ctx.jarB.request('GET', ME);
+                    return { ok: res.status === 200 && me.status === 200 };
+                },
+            },
+            {
+                name: 'forgot-password for the known email: 200 with the exact message',
+                route: 'POST /api/v1/auth/forgot-password',
+                request: (ctx) => [
+                    'POST',
+                    FORGOT,
+                    { email: ` ${ctx.email.toUpperCase()} ` },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 200,
+                check: (b, ctx) => {
+                    ctx.forgotBody = JSON.stringify(b);
+                    return b?.message === FORGOT_MESSAGE && Object.keys(b).join() === 'message';
+                },
+            },
+            {
+                name: 'one reset document: tokenHash is 64 hex, expiresAt is createdAt + 30 minutes, not used (the mail goes out after the answer)',
+                route: null,
+                custom: async (ctx) => {
+                    for (let i = 0; i < 30; i++) {
+                        const found = await withVerifyDb(async (db) => {
+                            const user = await db.collection('users').findOne({ email: ctx.email });
+                            ctx.userId = user._id;
+                            return db
+                                .collection('passwordResets')
+                                .find({ userId: user._id })
+                                .toArray();
+                        });
+                        if (found.length > 0) {
+                            const [doc] = found;
+                            ctx.mailedHash = doc.tokenHash;
+                            ctx.documentsBefore = await withVerifyDb((db) =>
+                                db.collection('passwordResets').countDocuments({}),
+                            );
+                            return {
+                                ok:
+                                    found.length === 1 &&
+                                    /^[0-9a-f]{64}$/.test(doc.tokenHash) &&
+                                    doc.expiresAt.getTime() - doc.createdAt.getTime() ===
+                                        30 * 60_000 &&
+                                    doc.usedAt === null &&
+                                    Object.keys(doc).sort().join() ===
+                                        '_id,createdAt,expiresAt,tokenHash,usedAt,userId',
+                                detail: `documents: ${found.length}`,
+                            };
+                        }
+                        await sleep(100);
+                    }
+                    return { ok: false, detail: 'no reset document after 3 seconds' };
+                },
+            },
+            {
+                name: 'forgot-password for an unknown email: 200, the same body',
+                route: 'POST /api/v1/auth/forgot-password',
+                request: () => [
+                    'POST',
+                    FORGOT,
+                    { email: 'nobody-v73@example.com' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 200,
+                check: (b, ctx) => JSON.stringify(b) === ctx.forgotBody,
+            },
+            {
+                name: 'the unknown email made no document (the total did not change)',
+                route: null,
+                custom: async (ctx) => {
+                    await sleep(500); // the background task has had time to run
+                    const total = await withVerifyDb((db) =>
+                        db.collection('passwordResets').countDocuments({}),
+                    );
+                    return {
+                        ok: total === ctx.documentsBefore,
+                        detail: `documents: ${total}, before: ${ctx.documentsBefore}`,
+                    };
+                },
+            },
+            {
+                name: 'plant a known token (valid) and an expired one in the verify database',
+                route: null,
+                custom: async (ctx) => {
+                    const plant = async (expiresAt) => {
+                        const token = randomBytes(32).toString('base64url');
+                        await withVerifyDb((db) =>
+                            db.collection('passwordResets').insertOne({
+                                userId: ctx.userId,
+                                tokenHash: createHash('sha256').update(token).digest('hex'),
+                                expiresAt,
+                                usedAt: null,
+                                createdAt: new Date(),
+                            }),
+                        );
+                        return token;
+                    };
+                    ctx.token = await plant(new Date(Date.now() + 30 * 60_000));
+                    ctx.expiredToken = await plant(new Date(Date.now() - 1000));
+                    return { ok: ctx.token.length === 43 };
+                },
+            },
+            {
+                name: 'reset with a 7-byte password: 422 with errors.password, the link stays open',
+                route: 'POST /api/v1/auth/reset-password',
+                request: (ctx) => [
+                    'POST',
+                    RESET,
+                    { token: ctx.token, password: 'Abcdef1' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 422,
+                check: (b) => typeof b?.errors?.password === 'string',
+            },
+            {
+                name: 'reset with a token that is not 43 base64url characters: 400',
+                route: 'POST /api/v1/auth/reset-password',
+                request: () => [
+                    'POST',
+                    RESET,
+                    { token: 'short', password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 400,
+                check: (b) => b?.message === 'This reset link is not valid.',
+            },
+            {
+                name: 'reset with no CSRF token: 403, nothing changes',
+                route: 'POST /api/v1/auth/reset-password',
+                request: (ctx) => [
+                    'POST',
+                    RESET,
+                    { token: ctx.token, password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor', csrf: 'none' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'reset with the planted token and a new password: 200 { message }, no cookie, no session',
+                route: 'POST /api/v1/auth/reset-password',
+                request: (ctx) => [
+                    'POST',
+                    RESET,
+                    { token: ctx.token, password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 200,
+                check: (b, ctx, res) =>
+                    Object.keys(b ?? {}).join() === 'message' &&
+                    typeof b.message === 'string' &&
+                    !JSON.stringify(b).includes(ctx.token) &&
+                    res.headers.get('cache-control') === 'no-store',
+            },
+            {
+                name: 'browser A is signed out everywhere: me is 401',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', ME],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'browser B is signed out too: me is 401',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', ME, undefined, {}, { browser: 'jarB' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'the reset did not sign the caller in: me is 401',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', ME, undefined, {}, { browser: 'visitor' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'the old password is dead: sign-in 401',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN,
+                    { email: ctx.email, password: PASSWORD },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 401,
+                check: (b) => b?.message === WRONG_LOGIN,
+            },
+            {
+                name: 'the new password signs in: 200',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN,
+                    { email: ctx.email, password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 200,
+                check: (b, ctx) => isNewUser(b, ctx.email),
+            },
+            {
+                name: 'the same token again: 410 "expired or already used"',
+                route: 'POST /api/v1/auth/reset-password',
+                request: (ctx) => [
+                    'POST',
+                    RESET,
+                    { token: ctx.token, password: 'AnotherPass456!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 410,
+                check: (b) => b?.message === GONE_MESSAGE,
+            },
+            {
+                name: 'an expired token that the TTL has not removed yet: 410',
+                route: 'POST /api/v1/auth/reset-password',
+                request: (ctx) => [
+                    'POST',
+                    RESET,
+                    { token: ctx.expiredToken, password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 410,
+                check: (b) => b?.message === GONE_MESSAGE,
+            },
+            {
+                name: 'a well-formed token nobody issued: 410',
+                route: 'POST /api/v1/auth/reset-password',
+                request: () => [
+                    'POST',
+                    RESET,
+                    { token: 'A'.repeat(43), password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 410,
+                check: (b) => b?.message === GONE_MESSAGE,
+            },
+            {
+                name: 'the reset deleted the other open link (the mailed one), and kept the used one',
+                route: null,
+                custom: async (ctx) => {
+                    const left = await withVerifyDb((db) =>
+                        db.collection('passwordResets').find({ userId: ctx.userId }).toArray(),
+                    );
+                    const usedHash = createHash('sha256').update(ctx.token).digest('hex');
+                    return {
+                        ok:
+                            !left.some((d) => d.tokenHash === ctx.mailedHash) &&
+                            left.some((d) => d.tokenHash === usedHash && d.usedAt instanceof Date),
+                        detail: `left: ${left.length}`,
+                    };
+                },
+            },
+            {
+                name: 'v2 twin of forgot-password: 200, the same body',
+                route: 'POST /api/v2/auth/forgot-password',
+                request: () => [
+                    'POST',
+                    FORGOT_V2,
+                    { email: 'nobody-v73@example.com' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 200,
+                check: (b, ctx) => JSON.stringify(b) === ctx.forgotBody,
+            },
+            {
+                name: 'v2 twin of reset-password: 410 for an unknown token',
+                route: 'POST /api/v2/auth/reset-password',
+                request: () => [
+                    'POST',
+                    RESET_V2,
+                    { token: 'A'.repeat(43), password: 'NewPass123!' },
+                    {},
+                    { browser: 'visitor' },
+                ],
+                status: 410,
+                check: (b) => b?.message === GONE_MESSAGE,
             },
         ],
     },

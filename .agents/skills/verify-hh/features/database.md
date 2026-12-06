@@ -39,6 +39,6 @@ MONGO_URI=<the verify db uri from .verify/server.json> npm run migrate:status
 ## Gotchas
 
 - `doctor` fails "migrations: none pending" when a migration file is not in the changelog: run `down` then `up`.
-- The User model writes to `users` (EBS-55). In production Mongoose builds no index (`autoIndex` off): the unique `users.email` index comes from migration 0001, and register's 409 race is decided by it. Migration 0003 moves any old `User` collection into `users` (see [Registration](auth-register.md)).
+- The User model writes to `users` (EBS-55). In production Mongoose builds no index (`autoIndex` off): the unique `users.email` index comes from migration 0001, and register's 409 race is decided by it. Migration 0003 moves any old `User` collection into `users` (see [Registration](auth-register.md)). Migration 0004 adds the `passwordResets.userId` index (EBS-73, see [Password reset](auth-password-reset.md)).
 - Only the indexes in `requiredIndexes.ts` are checked at start-up. Other ERD indexes ship with the ticket that adds their queries.
 - `up` still starts Chrome (verify-core v1 behaviour, not changed here).
