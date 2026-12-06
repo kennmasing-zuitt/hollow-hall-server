@@ -4,7 +4,7 @@ const Name = z.string().trim().min(1).max(50);
 export const Email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 // bcrypt reads at most 72 bytes, so the limit counts UTF-8 bytes (not characters) and nothing is
 // cut silently.
-const Password = z.string().refine(
+export const Password = z.string().refine(
     (value) => {
         const bytes = Buffer.byteLength(value, 'utf8');
         return bytes >= 8 && bytes <= 72;

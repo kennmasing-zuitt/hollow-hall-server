@@ -10,3 +10,4 @@ export * from './payment.js';
 export * from './booking.js';
 export * from './enquiry.js';
 export * from './paidBooking.js';
+export * from './passwordReset.js';
