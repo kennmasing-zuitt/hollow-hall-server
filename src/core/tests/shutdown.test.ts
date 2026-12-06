@@ -19,10 +19,12 @@ type CloseCallback = (err?: Error) => void;
 function setup({
     close = (done: CloseCallback) => done(),
     disconnect = async () => {},
+    stopJobs,
     timeoutMs,
 }: {
     close?: (done: CloseCallback) => void;
     disconnect?: () => Promise<void>;
+    stopJobs?: () => Promise<void>;
     timeoutMs?: number;
 } = {}) {
     const order: string[] = [];
@@ -37,9 +39,21 @@ function setup({
         order.push('disconnect');
         await disconnect();
     });
+    const stopJobsFn = stopJobs
+        ? vi.fn(async () => {
+              order.push('stopJobs');
+              await stopJobs();
+          })
+        : undefined;
     const exit = vi.fn((code: number) => void order.push(`exit ${code}`));
-    const run = createShutdown({ server, disconnect: disconnectFn, exit, timeoutMs });
-    return { order, server, disconnect: disconnectFn, exit, run };
+    const run = createShutdown({
+        server,
+        stopJobs: stopJobsFn,
+        disconnect: disconnectFn,
+        exit,
+        timeoutMs,
+    });
+    return { order, server, disconnect: disconnectFn, stopJobs: stopJobsFn, exit, run };
 }
 
 describe('createShutdown', () => {
@@ -52,6 +66,43 @@ describe('createShutdown', () => {
         const text = logs.text();
         expect(text.indexOf('HTTP server closed')).toBeGreaterThan(-1);
         expect(text.indexOf('HTTP server closed')).toBeLessThan(text.indexOf('Shutdown complete'));
+    });
+
+    it('stops background jobs after the HTTP server closed and before MongoDB closes', async () => {
+        const { order, run } = setup({ stopJobs: async () => {} });
+
+        await run('SIGTERM');
+
+        expect(order).toEqual(['close', 'stopJobs', 'disconnect', 'exit 0']);
+    });
+
+    it('waits for a running job: MongoDB closes only after the jobs stopped', async () => {
+        let finishJob!: () => void;
+        const { order, run, disconnect } = setup({
+            stopJobs: () => new Promise<void>((resolve) => (finishJob = resolve)),
+        });
+
+        const running = run('SIGTERM');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(disconnect).not.toHaveBeenCalled();
+
+        finishJob();
+        await running;
+        expect(order).toEqual(['close', 'stopJobs', 'disconnect', 'exit 0']);
+    });
+
+    it('logs a failing job stop, still closes MongoDB and exits 1, without the error text', async () => {
+        const { order, run } = setup({
+            stopJobs: async () => {
+                throw new Error('job stop failed: SENTINEL_JOB_SECRET');
+            },
+        });
+
+        await run('SIGTERM');
+
+        expect(order).toEqual(['close', 'stopJobs', 'disconnect', 'exit 1']);
+        expect(logs.text()).toContain('Background jobs stop failed');
+        expectNoSentinels(logs.text(), ['SENTINEL_JOB_SECRET']);
     });
 
     it('waits for running requests: MongoDB closes only after the server closed', async () => {

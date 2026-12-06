@@ -6,7 +6,8 @@ import { holdsRepository } from '../db/repository/index.js';
 // active -> expired | released and the hold's tickets back to the event, in the caller's
 // transaction. Returns false when the hold had already ended (another writer won): stock is
 // returned once, by the writer that ended it. The TTL index later deletes the record and never
-// touches stock. The expiry timer and the release route call this (EBS-61, EBS-62).
+// touches stock. The expiry timer (expireOverdue) and the release route both end a hold here, so
+// the payment lease lands in this one place.
 // TODO(EBS-63): skip a hold whose payment attempt is `processing` (payment lease, up to 15
 // minutes past `expiresAt`) once the payments model exists.
 export async function endHold(

@@ -1,7 +1,14 @@
 import { bool, cleanEnv, email, num, port, str, url } from 'envalid';
 import { namesOnlyReporter } from './utils/reporter.js';
 import { DEV_SESSION_SECRET } from './session.constants.js';
-import { commaList, mongoUri, nonEmptyStr, optionalSecret, secret } from './utils/validators.js';
+import {
+    commaList,
+    intInRange,
+    mongoUri,
+    nonEmptyStr,
+    optionalSecret,
+    secret,
+} from './utils/validators.js';
 
 export const env = cleanEnv(
     process.env,
@@ -57,6 +64,8 @@ export const env = cleanEnv(
         SMTP_TIMEOUT_MS: num({ default: 10_000 }),
         // Profile photos (EBS-57): the folder of the local-disk photo storage, relative to the
         // working directory or absolute. TODO(EBS-57): cloud storage replaces the local folder.
+        // Hold expiry timer (EBS-62): seconds between scans, 30 to 60 (ticket cadence).
+        HOLD_EXPIRY_INTERVAL_SECONDS: intInRange(30, 60)({ default: 30 }),
         PHOTO_DIR: nonEmptyStr({ default: 'var/photos' }),
     },
     { reporter: namesOnlyReporter },
