@@ -3,7 +3,7 @@ import type { EnquiryWithEvent } from '../../../service/index.js';
 
 // The enquiry as the client mocks show it (src/mocks/enquiries.js). Never sent: `_id`, `userId`,
 // `adminUserId`. The buyer sees no replies here: the list is `[]` (replies are an organiser
-// view, and only the reply route writes them, EBS-70).
+// view; the reply route writes them, EBS-70).
 
 export interface EnquiryView {
     ref: string;

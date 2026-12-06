@@ -70,3 +70,11 @@ export class NotReadyError extends AppError {
         super(422, 'NOT_READY', message);
     }
 }
+
+// The reply is saved but the mail server did not accept the e-mail. The client may send the same
+// text again. Provider text never reaches the message.
+export class EmailNotSentError extends AppError {
+    constructor(message = 'The reply is saved but the email was not sent. Try again.') {
+        super(502, 'EMAIL_NOT_SENT', message);
+    }
+}
