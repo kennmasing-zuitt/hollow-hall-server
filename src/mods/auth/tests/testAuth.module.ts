@@ -1,5 +1,5 @@
-// Test-only module: the sign-in routes do not exist yet (EBS-51, EBS-55), so tests sign a user in
-// through this route, which calls the same startUserSession that those routes will call.
+// Test-only module: lets a test sign a user in without a password round trip. It calls the same
+// startUserSession as POST /auth/sign-in and /auth/register (EBS-51, EBS-55).
 import { Router } from 'express';
 import type { AppModule } from '../../../shared/shared.types.js';
 import { mods } from '../../index.js';

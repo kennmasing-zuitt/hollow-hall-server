@@ -7,6 +7,7 @@ import {
     sessionClient,
     type SessionClient,
 } from '../../../tests/sessionClient.js';
+import { AUTH_URLS } from '../rest/v1/paths.js';
 import { TEST_SIGN_IN_AS, modsWithTestAuth } from './testAuth.module.js';
 
 export const app = createApp({ mods: modsWithTestAuth });
@@ -35,6 +36,17 @@ export async function signInAs(client: SessionClient, userId: string): Promise<s
     const res = await client.post(TEST_SIGN_IN_AS).send({ userId }).expect(200);
     client.token = (res.body as { token: string }).token;
     return client.token;
+}
+
+// Signs `client` in through POST /auth/sign-in (the real password check) and keeps the new token
+export async function signInWithPassword(
+    client: SessionClient,
+    email: string,
+    password: string,
+): Promise<void> {
+    if (!client.token) await client.csrf();
+    await client.post(AUTH_URLS.signIn).send({ email, password }).expect(200);
+    await client.csrf();
 }
 
 // A signed-in browser for a new user (an admin when asked)

@@ -332,7 +332,14 @@ function loggingChecks(state, ctx = {}) {
     const leaked = Object.values(LOG_SENTINELS).filter((value) => log.includes(value));
     add('log has none of the sentinel values', leaked.length === 0, `found: ${leaked.join(', ')}`);
     // The real session id, cookie value and CSRF token of the signed-in browser (never printed here)
-    const secrets = [ctx.realSid, ctx.realCookieValue, ctx.realToken].filter(Boolean);
+    const secrets = [
+        ctx.realSid,
+        ctx.realCookieValue,
+        ctx.realToken,
+        ctx.signInSid,
+        ctx.signInCookieValue,
+        ctx.signInToken,
+    ].filter(Boolean);
     add(
         'log has no real session id, cookie value or CSRF token',
         secrets.length >= 2 &&
@@ -375,6 +382,8 @@ function loggingChecks(state, ctx = {}) {
         'POST (unmatched) 403', // the CSRF check answers before routing
         'GET /api/v1/auth/me 200',
         'POST /api/v1/auth/sign-out 200',
+        'POST /api/v1/auth/sign-in 200',
+        'POST /api/v1/auth/sign-in 401',
         'GET (unmatched) 404',
     ]) {
         add(`log has the line "${wanted}"`, routes.includes(wanted), routes.join(' | '));
@@ -393,6 +402,9 @@ const REGISTER = '/api/v1/auth/register';
 const REGISTER_V2 = '/api/v2/auth/register';
 const LOOKUP = '/api/v1/auth/lookup';
 const LOOKUP_V2 = '/api/v2/auth/lookup';
+const SIGN_IN = '/api/v1/auth/sign-in';
+const SIGN_IN_V2 = '/api/v2/auth/sign-in';
+const WRONG_LOGIN = 'Wrong email or password.';
 const PASSWORD = 'Password123!';
 // What register answers: { user: { id, name, email, role } }, nothing else, never a password
 const isNewUser = (b, email, name = 'Verify User') =>
@@ -835,6 +847,188 @@ export const FLOWS = {
             },
         ],
     },
+    signin: {
+        about: 'Sign-in: register, sign out, plant an anonymous session, sign in (200 { user }, new hh.sid, planted id dead, old CSRF token 403, me 200), wrong password and unknown email (same 401), 422, CSRF 403, v2 twin',
+        steps: [
+            {
+                name: 'register a fresh user: 201',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    {
+                        firstName: 'Verify',
+                        lastName: 'User',
+                        email: (ctx.email = `v51-${Date.now()}@example.com`),
+                        password: PASSWORD,
+                    },
+                ],
+                status: 201,
+                check: (b, ctx) => isNewUser(b, ctx.email),
+            },
+            {
+                name: 'sign out: 200',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => ['POST', '/api/v1/auth/sign-out'],
+                status: 200,
+                check: (b, ctx) => b?.ok === true && ctx.browser.cookie === null,
+            },
+            {
+                name: 'start an anonymous session and keep a copy of it (the planted id)',
+                route: null,
+                custom: async (ctx) => {
+                    const res = await ctx.browser.request('GET', CSRF_PATH);
+                    ctx.planted = ctx.browser.copy();
+                    ctx.tokenBefore = ctx.browser.token;
+                    ctx.anon = new Browser(ctx.browser.origin); // a second visitor, for the failures
+                    return { ok: res.status === 200 && Boolean(ctx.browser.sid) };
+                },
+            },
+            {
+                name: 'sign in (other case, spaces around the email): 200 { user }, a new hh.sid with the session flags',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => {
+                    ctx.sidBefore = ctx.browser.sid;
+                    return [
+                        'POST',
+                        SIGN_IN,
+                        { email: ` ${ctx.email.toUpperCase()} `, password: PASSWORD },
+                    ];
+                },
+                status: 200,
+                check: (b, ctx, res) => {
+                    const cookie = res.headers.getSetCookie().find((c) => c.startsWith('hh.sid='));
+                    return (
+                        isNewUser(b, ctx.email) &&
+                        hasNewSession(res, ctx) &&
+                        /SameSite=Lax/.test(cookie) &&
+                        Math.abs(
+                            Date.parse(/Expires=([^;]+)/.exec(cookie)?.[1]) -
+                                (Date.now() + 7 * 86400_000),
+                        ) < 60_000 &&
+                        res.headers.get('cache-control') === 'no-store' &&
+                        !/token|csrf|sid/i.test(JSON.stringify(b))
+                    );
+                },
+            },
+            {
+                name: 'me with the new session: 200, the same user',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me'],
+                status: 200,
+                check: (b, ctx) => b?.user?.email === ctx.email,
+            },
+            {
+                name: 'the CSRF token from before sign-in is refused: 403',
+                route: 'POST /api/v1/auth/lookup',
+                request: (ctx) => [
+                    'POST',
+                    LOOKUP,
+                    { email: ctx.email },
+                    {},
+                    { csrf: ctx.tokenBefore },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'the planted anonymous session id is dead: me is 401',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me', undefined, {}, { browser: 'planted' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'wrong password: 401 "Wrong email or password."',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN,
+                    { email: ctx.email, password: 'WrongPass1!' },
+                    {},
+                    { browser: 'anon' },
+                ],
+                status: 401,
+                check: (b, ctx) => {
+                    ctx.wrongBody = JSON.stringify(b);
+                    return b?.message === WRONG_LOGIN && Object.keys(b).join() === 'message';
+                },
+            },
+            {
+                name: 'unknown email: 401, the same body as a wrong password',
+                route: 'POST /api/v1/auth/sign-in',
+                request: () => [
+                    'POST',
+                    SIGN_IN,
+                    { email: 'nobody-v51@example.com', password: PASSWORD },
+                    {},
+                    { browser: 'anon' },
+                ],
+                status: 401,
+                check: (b, ctx) => JSON.stringify(b) === ctx.wrongBody,
+            },
+            {
+                name: 'the failed tries start no session: me is 401 for that visitor',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me', undefined, {}, { browser: 'anon' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'bad email and empty password: 422 with errors.email and errors.password',
+                route: 'POST /api/v1/auth/sign-in',
+                request: () => [
+                    'POST',
+                    SIGN_IN,
+                    { email: 'bad', password: '' },
+                    {},
+                    { browser: 'anon' },
+                ],
+                status: 422,
+                check: (b) =>
+                    typeof b?.errors?.email === 'string' && typeof b?.errors?.password === 'string',
+            },
+            {
+                name: 'right password with no CSRF token: 403',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN,
+                    { email: ctx.email, password: PASSWORD },
+                    {},
+                    { browser: 'anon', csrf: 'none' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'right password with a stale CSRF token: 403',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN,
+                    { email: ctx.email, password: PASSWORD },
+                    {},
+                    { browser: 'anon', csrf: 'stale' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'v2 sign-in twin: 200 { user }',
+                route: 'POST /api/v2/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN_V2,
+                    { email: ctx.email, password: PASSWORD },
+                    {},
+                    { browser: 'anon' },
+                ],
+                status: 200,
+                check: (b, ctx) => isNewUser(b, ctx.email),
+            },
+        ],
+    },
     logging: {
         about: 'Sentinel secrets in the URL, headers and body, then the server log is read: none of them is there, and every request line has requestId, method, route, status, durationMs',
         after: (state, ctx) => loggingChecks(state, ctx),
@@ -965,6 +1159,43 @@ export const FLOWS = {
             },
             {
                 name: 'sign out with the real token: 200',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => ['POST', '/api/v1/auth/sign-out'],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+            {
+                name: 'sign in with the sentinel password (sentinels in query and headers): 200',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    `${SIGN_IN}?token=${LOG_SENTINELS.query}`,
+                    { email: ctx.email, password: LOG_SENTINELS.password },
+                    LOG_HEADERS,
+                ],
+                status: 200,
+                check: (b, ctx) => {
+                    // kept to prove they never reach the log (not printed anywhere)
+                    ctx.signInSid = ctx.browser.sid;
+                    ctx.signInCookieValue = ctx.browser.cookie?.split('=')[1];
+                    ctx.signInToken = ctx.browser.token;
+                    return b?.user?.email === ctx.email;
+                },
+            },
+            {
+                name: 'sign in with a wrong sentinel password: 401',
+                route: 'POST /api/v1/auth/sign-in',
+                request: (ctx) => [
+                    'POST',
+                    SIGN_IN,
+                    { email: ctx.email, password: LOG_SENTINELS.password2 },
+                    LOG_HEADERS,
+                ],
+                status: 401,
+                check: (b) => b?.message === WRONG_LOGIN,
+            },
+            {
+                name: 'sign out the signed-in browser: 200',
                 route: 'POST /api/v1/auth/sign-out',
                 request: () => ['POST', '/api/v1/auth/sign-out'],
                 status: 200,

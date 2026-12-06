@@ -9,8 +9,10 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `GET /health`                | [Health check](health.md)                  | EBS-52         |
 | `POST /api/v1/auth/lookup`   | [Email lookup](auth-lookup.md)             | EBS-55         |
 | `POST /api/v1/auth/register` | [Registration](auth-register.md)           | EBS-52, EBS-55 |
+| `POST /api/v1/auth/sign-in`  | [Sign-in](auth-sign-in.md)                 | EBS-51         |
 | `POST /api/v2/auth/lookup`   | [API versioning](api-versioning.md)        | EBS-55         |
 | `POST /api/v2/auth/register` | [API versioning](api-versioning.md)        | EBS-50         |
+| `POST /api/v2/auth/sign-in`  | [API versioning](api-versioning.md)        | EBS-51         |
 | `GET /api/v1/auth/csrf`      | [Cookie session and CSRF](auth-session.md) | EBS-56         |
 | `GET /api/v1/auth/me`        | [Cookie session and CSRF](auth-session.md) | EBS-56         |
 | `POST /api/v1/auth/sign-out` | [Cookie session and CSRF](auth-session.md) | EBS-56         |
