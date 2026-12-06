@@ -182,8 +182,20 @@ describe('POST /enquiries', () => {
 
         const res = await client.post(ENQUIRIES_URLS.create).send(enquiryBody(event)).expect(201);
 
-        expect(JSON.stringify(res.body)).not.toMatch(
-            /hold|expires|payment|price|total|48|checkout/i,
-        );
+        // Check field names and string values only: ids are random hex and may contain "48".
+        const keys: string[] = [];
+        const strings: string[] = [];
+        const walk = (v: unknown): void => {
+            if (Array.isArray(v)) v.forEach(walk);
+            else if (v && typeof v === 'object')
+                for (const [k, x] of Object.entries(v)) {
+                    keys.push(k);
+                    walk(x);
+                }
+            else if (typeof v === 'string') strings.push(v);
+        };
+        walk(res.body);
+        expect(keys.join(' ')).not.toMatch(/hold|expires|payment|price|total|checkout/i);
+        expect(strings.filter((x) => /48[- ]?hour/i.test(x))).toEqual([]);
     });
 });

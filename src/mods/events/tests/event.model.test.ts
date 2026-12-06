@@ -139,8 +139,9 @@ describe('event model', () => {
         expect(await invalidPaths(withTier({ quantity: 5, sold: 6, remaining: 0 }))).toContain(
             'tiers.0.quantity',
         );
-        const startsAt = new Date(Date.now() + 10 * 86_400_000);
-        const day = (n: number): Date => new Date(Date.now() + n * 86_400_000);
+        const now = Date.now(); // one clock reading: two calls can differ by 1 ms and make day(5) != day(5)
+        const startsAt = new Date(now + 10 * 86_400_000);
+        const day = (n: number): Date => new Date(now + n * 86_400_000);
         const window = (salesStartAt: Date, salesEndAt: Date) =>
             build({
                 startsAt,
