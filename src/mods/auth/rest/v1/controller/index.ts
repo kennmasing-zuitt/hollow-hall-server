@@ -2,6 +2,7 @@ import { csrf } from './csrf.js';
 import { lookup } from './lookup.js';
 import { me } from './me.js';
 import { register } from './register.js';
+import { signIn } from './signIn.js';
 import { signOut } from './signOut.js';
 
 export const authController = {
@@ -9,5 +10,6 @@ export const authController = {
     lookup,
     me,
     register,
+    signIn,
     signOut,
 };

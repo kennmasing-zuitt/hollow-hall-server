@@ -23,7 +23,8 @@ export const RegisterInput = z.object({
 
 export const LookupInput = z.object({ email: Email });
 
-export const LoginInput = z.object({
+// No byte rule on the password: an account made under an older rule must still be checked.
+export const SignInInput = z.object({
     email: Email,
     password: CurrentPassword,
 });
@@ -43,3 +44,4 @@ export const ChangePasswordInput = z
 
 export type RegisterInput = z.infer<typeof RegisterInput>;
 export type LookupInput = z.infer<typeof LookupInput>;
+export type SignInInput = z.infer<typeof SignInInput>;
