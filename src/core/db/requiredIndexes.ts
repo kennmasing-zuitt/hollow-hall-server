@@ -2,7 +2,6 @@
 // processing payment per hold, and hold expiry. migrations/0001-required-indexes.js creates them;
 // this list says what must exist. Start-up and the tests read it. A later migration that adds or
 // changes a required index updates this list in the same change.
-// TODO(EBS-55): the User model still writes to `User`, not `users`.
 
 export interface RequiredIndex {
     collection: string;

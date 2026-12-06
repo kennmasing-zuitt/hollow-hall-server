@@ -21,20 +21,21 @@ Both files point at `mongodb://localhost:27017/<name>?replicaSet=rs0`: `hollow-h
 
 ## Scripts
 
-| Command                            | What it does                                              |
-| ---------------------------------- | --------------------------------------------------------- |
-| `npm run dev`                      | API with reload on `PORT` (default 3000)                  |
-| `npm run build`                    | compile to `dist/`                                        |
-| `npm start`                        | apply pending migrations, then run `dist/server.js`       |
-| `npm run migrate:up`               | apply pending migrations (`migrate:down` undoes the last) |
-| `npm run migrate:status`           | list migrations and when each was applied                 |
-| `npm run migrate:create -- <name>` | new numbered migration in `migrations/`                   |
-| `npm run test:run`                 | all Vitest tests once (needs MongoDB rs0 and `.env.test`) |
-| `npm run lint`                     | ESLint                                                    |
-| `npm run typecheck`                | `tsc --noEmit`                                            |
-| `npm run format`                   | Prettier write (`format:check` only checks)               |
-| `npm run seed`                     | seed local users (`seed:reset` empties the data first)    |
-| `npm run verify -- …`              | drive the built API like a client (see below)             |
+| Command                              | What it does                                              |
+| ------------------------------------ | --------------------------------------------------------- |
+| `npm run dev`                        | API with reload on `PORT` (default 3000)                  |
+| `npm run build`                      | compile to `dist/`                                        |
+| `npm start`                          | apply pending migrations, then run `dist/server.js`       |
+| `npm run migrate:up`                 | apply pending migrations (`migrate:down` undoes the last) |
+| `npm run migrate:status`             | list migrations and when each was applied                 |
+| `npm run migrate:create -- <name>`   | new numbered migration in `migrations/`                   |
+| `npm run test:run`                   | all Vitest tests once (needs MongoDB rs0 and `.env.test`) |
+| `npm run lint`                       | ESLint                                                    |
+| `npm run typecheck`                  | `tsc --noEmit`                                            |
+| `npm run format`                     | Prettier write (`format:check` only checks)               |
+| `npm run seed`                       | seed local users (`seed:reset` empties the data first)    |
+| `npm run admin:grant -- --email <e>` | make a registered user an admin (`--revoke` undoes it)    |
+| `npm run verify -- …`                | drive the built API like a client (see below)             |
 
 `seed` and `seed:reset` change the database in `.env`. Run them only against a local database. `seed` and `seed:reset` both refuse `NODE_ENV=production` and a database host that is not local (they create a known admin password), and refuse before connecting; it empties the collections but keeps the `changelog` and the indexes.
 

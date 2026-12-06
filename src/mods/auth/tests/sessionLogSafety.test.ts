@@ -28,7 +28,7 @@ describe('session log output', () => {
         await client.get(AUTH_URLS.me).expect(200);
         await client
             .post(AUTH_URLS.register)
-            .send({ name: 'S', email: 'bad', password: 'SENTINEL_SESS_PW' })
+            .send({ firstName: 'S', lastName: 'T', email: 'bad', password: 'SENTINEL_SESS_PW' })
             .expect(422);
         await client.post(AUTH_URLS.signOut).expect(200);
 

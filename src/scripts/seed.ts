@@ -5,29 +5,32 @@ import { safeError } from '../core/logging/safeError.js';
 import { usersService } from '../mods/users/service/index.js';
 import { authService } from '../mods/auth/service/index.js';
 import { connectDB, disconnectDB } from '../core/loaders/connectToMongo.js';
-import { RoleKey } from '../mods/users/db/users.enum.js';
+import type { UserRole } from '../mods/users/db/users.enum.js';
 import { ConflictError } from '../shared/errors/AppError.js';
 import { localOnlyRefusal, resetDomainData, resetRefusal, seedRefusal } from './seedGuards.js';
 
 interface SeedUser {
-    name: string;
+    firstName: string;
+    lastName: string;
     email: string;
     password: string;
-    roles: RoleKey[];
+    role: UserRole;
 }
 
 const seedUsers: SeedUser[] = [
     {
-        name: 'Admin User',
+        firstName: 'Admin',
+        lastName: 'User',
         email: 'admin@example.com',
         password: 'Admin123!',
-        roles: [RoleKey.appAdmin, RoleKey.user],
+        role: 'admin',
     },
     {
-        name: 'Regular User',
+        firstName: 'Regular',
+        lastName: 'User',
         email: 'user@example.com',
         password: 'User123!',
-        roles: [RoleKey.user],
+        role: 'customer',
     },
 ];
 
@@ -58,11 +61,12 @@ async function seedUser(u: SeedUser): Promise<'created' | 'skipped'> {
     const existing = await usersService.findByEmail(u.email);
     if (existing) return 'skipped';
 
-    // Same path as a real sign-up, so hashing, defaults and rules all apply\
+    // Same path as a real sign-up, so hashing, defaults and rules all apply
     try {
-        const user = await authService.register(u.name, u.email, u.password);
-        // register() gives every new user the default role; apply extra roles here
-        await usersService.setRoles(user.id, u.roles);
+        const user = await authService.register(u);
+        // register() makes every new user a customer; the demo admin is promoted here, the way
+        // an operator does it (npm run admin:grant)
+        if (u.role !== 'customer') await usersService.setRole(String(user._id), u.role);
         return 'created';
     } catch (error) {
         if (error instanceof ConflictError) return 'skipped';
@@ -82,10 +86,10 @@ async function main() {
         const outcome = await seedUser(u);
         if (outcome === 'created') {
             created++;
-            logger.info('Seeded user', { roles: u.roles });
+            logger.info('Seeded user', { role: u.role });
         } else {
             skipped++;
-            logger.info('Skipped user (already exists)', { roles: u.roles });
+            logger.info('Skipped user (already exists)', { role: u.role });
         }
     }
 

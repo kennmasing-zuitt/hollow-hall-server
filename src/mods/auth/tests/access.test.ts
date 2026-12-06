@@ -59,8 +59,7 @@ describe('requireAdmin', () => {
         expect((await client.get(`${BASE}/admin`)).status).toBe(403);
 
         const { usersService } = await import('../../users/service/index.js');
-        const { RoleKey } = await import('../../users/db/users.enum.js');
-        await usersService.setRoles(userId, [RoleKey.appAdmin]);
+        await usersService.setRole(userId, 'admin');
 
         expect((await client.get(`${BASE}/admin`)).status).toBe(200);
     });

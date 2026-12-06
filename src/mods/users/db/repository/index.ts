@@ -1,11 +1,13 @@
 import { create } from './create.js';
+import { existsByEmail } from './existsByEmail.js';
 import { findByEmail } from './findByEmail.js';
 import { findById } from './findById.js';
-import { setRoles } from './setRoles.js';
+import { setRole } from './setRole.js';
 
 export const usersRepository = {
     create,
+    existsByEmail,
     findByEmail,
     findById,
-    setRoles,
+    setRole,
 };
