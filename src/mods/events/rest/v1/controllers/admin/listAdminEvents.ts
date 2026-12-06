@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { eventsService } from '../../../../service/index.js';
-import { toAdminEvent } from '../../dto/admin/adminEvent.dto.js';
 import type { AdminListQueryInput } from '../../dto/admin/adminListQuery.dto.js';
+import { toAdminEvents } from './adminEventViews.js';
 
 export const listAdminEvents = async (req: Request, res: Response): Promise<void> => {
     const now = new Date();
@@ -9,7 +9,7 @@ export const listAdminEvents = async (req: Request, res: Response): Promise<void
     const { items, counts, page, pageSize, total, totalPages } =
         await eventsService.admin.listAdminEvents(query, now);
     res.json({
-        items: items.map((event) => toAdminEvent(event, now)),
+        items: await toAdminEvents(items, now),
         page,
         pageSize,
         total,

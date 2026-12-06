@@ -84,4 +84,31 @@ export const REQUIRED_INDEXES: readonly RequiredIndex[] = [
         ttlSeconds: 30 * DAY_SECONDS,
         partial: { status: { $in: ['expired', 'released'] } },
     },
+
+    // EBS-60, migration 0006: a customer's own holds, one hold per (user, idempotency key), a
+    // customer's bookings, the admin list by event and status, and the refund work list.
+    // Bookings and payments have no TTL index: they are never deleted.
+    { collection: 'holds', name: 'userId_1', key: { userId: 1 } },
+    {
+        collection: 'holds',
+        name: 'userId_1_idempotencyKey_1',
+        key: { userId: 1, idempotencyKey: 1 },
+        unique: true,
+        partial: { idempotencyKey: { $type: 'string' } },
+    },
+    {
+        collection: 'bookings',
+        name: 'userId_1_createdAt_-1',
+        key: { userId: 1, createdAt: -1 },
+    },
+    {
+        collection: 'bookings',
+        name: 'event.id_1_status_1_createdAt_-1',
+        key: { 'event.id': 1, status: 1, createdAt: -1 },
+    },
+    {
+        collection: 'bookings',
+        name: 'refund.status_1_refund.updatedAt_-1',
+        key: { 'refund.status': 1, 'refund.updatedAt': -1 },
+    },
 ];

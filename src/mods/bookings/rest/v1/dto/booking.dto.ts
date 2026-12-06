@@ -1,0 +1,144 @@
+import { centavosToPesos } from '../../../../../shared/money.js';
+import type { BookingRecord } from '../../../db/booking.types.js';
+
+// The public booking, in the shape of the client mock's `present()` (src/mocks/bookings.js):
+// pesos, flat venue fields, a computed `tier` (the first line), and the cancel window worked out
+// on the server. Never `userId`, `holdId`, `paymentId` or `qrSecret`.
+const CANCEL_CUTOFF_MS = 24 * 60 * 60 * 1000; // a whole-booking cancel closes 24 h before the start
+const METHOD_LABELS = { gcash: 'GCash', maya: 'Maya', card: 'Card' } as const;
+
+// Only the owner's own record carries the code (findOwnedByRefWithSecret)
+type WithSecret = BookingRecord & { qrSecret?: string };
+
+export interface BookingView {
+    ref: string;
+    status: BookingRecord['status'];
+    event: {
+        id: string;
+        title: string;
+        acts: string[];
+        startsAt: Date;
+        doorsAt: Date | null;
+        doorsLabel: string;
+        organiserName: string | null;
+        venue: string;
+        venueName: string | null;
+        venueAddress: string | null;
+        venueDetail: string | null;
+        city: string;
+    };
+    tier: { id: string; name: string; vip: boolean; inclusions: string[] };
+    items: { tierId: string; name: string; qty: number; unitPrice: number; inclusions: string[] }[];
+    qty: number;
+    total: number;
+    currency: string;
+    payment: {
+        method: string;
+        ref: string;
+        statementDescriptor: string | null;
+        verifiedAt: Date;
+    };
+    name: string;
+    email: string;
+    createdAt: Date;
+    confirmedAt: Date | null;
+    cancelledAt: Date | null;
+    refund: {
+        status: string;
+        amount: number;
+        reason: string;
+        updatedAt: Date;
+        attempts: number;
+    } | null;
+    cancelUntil: string;
+    cancellable: boolean;
+    serverNow: string;
+}
+
+export interface BookingDetailView extends BookingView {
+    // HHB1:<ref>.<qrSecret>: present only for the owner of a confirmed booking
+    qrCode?: string;
+}
+
+function baseView(booking: BookingRecord, now: Date): BookingView {
+    const { event } = booking;
+    const { venue } = event;
+    const first = booking.items[0];
+    if (!first) throw new Error(`Booking ${booking.ref} has no lines`);
+    const cancelUntilMs = event.startsAt.getTime() - CANCEL_CUTOFF_MS;
+    return {
+        ref: booking.ref,
+        status: booking.status,
+        event: {
+            id: String(event.id),
+            title: event.title,
+            acts: [...event.acts],
+            startsAt: event.startsAt,
+            doorsAt: event.doorsAt ?? null,
+            doorsLabel: event.doorsLabel ?? 'Doors',
+            organiserName: event.organiserName ?? null,
+            venue: venue.label,
+            venueName: venue.name ?? null,
+            venueAddress: venue.address ?? null,
+            venueDetail: venue.detail ?? null,
+            city: venue.city,
+        },
+        tier: {
+            id: first.tierId,
+            name: first.name,
+            vip: first.type === 'vip',
+            inclusions: [...first.inclusions],
+        },
+        items: booking.items.map((line) => ({
+            tierId: line.tierId,
+            name: line.name,
+            qty: line.qty,
+            unitPrice: centavosToPesos(line.unitPriceCentavos),
+            inclusions: [...line.inclusions],
+        })),
+        qty: booking.qty,
+        total: centavosToPesos(booking.totalCentavos),
+        currency: booking.currency,
+        payment: {
+            method: METHOD_LABELS[booking.payment.method],
+            ref: booking.payment.ref,
+            statementDescriptor: booking.payment.statementDescriptor ?? null,
+            verifiedAt: booking.payment.verifiedAt,
+        },
+        name: booking.name,
+        email: booking.email,
+        createdAt: booking.createdAt,
+        confirmedAt: booking.confirmedAt ?? null,
+        cancelledAt: booking.cancelledAt ?? null,
+        refund: booking.refund
+            ? {
+                  status: booking.refund.status,
+                  amount: centavosToPesos(booking.refund.amountCentavos),
+                  reason: booking.refund.reason,
+                  updatedAt: booking.refund.updatedAt,
+                  attempts: booking.refund.attempts,
+              }
+            : null,
+        cancelUntil: new Date(cancelUntilMs).toISOString(),
+        cancellable: booking.status === 'confirmed' && now.getTime() < cancelUntilMs,
+        serverNow: now.toISOString(),
+    };
+}
+
+// A row of "My bookings": never the QR code, even for the owner, and never the secret.
+export const toBookingListItem = (booking: BookingRecord, now: Date = new Date()): BookingView =>
+    baseView(booking, now);
+
+// One booking. `qrCode` only when the viewer owns it and it is confirmed.
+export function toBookingDetail(
+    booking: WithSecret,
+    viewerId: unknown,
+    now: Date = new Date(),
+): BookingDetailView {
+    const view: BookingDetailView = baseView(booking, now);
+    const isOwner = String(booking.userId) === String(viewerId);
+    if (isOwner && booking.status === 'confirmed' && booking.qrSecret) {
+        view.qrCode = `HHB1:${booking.ref}.${booking.qrSecret}`;
+    }
+    return view;
+}

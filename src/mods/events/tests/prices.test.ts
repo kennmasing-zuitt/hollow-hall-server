@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pesosToCentavos } from '../rest/v1/dto/admin/pesos.dto.js';
+import { pesosToCentavos } from '../../../shared/money.js';
 import {
     ADMIN_EVENTS_URLS,
     adminClient,

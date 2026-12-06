@@ -1,9 +1,9 @@
 import type { Request, Response } from 'express';
 import { NotFoundError } from '../../../../../../shared/errors/AppError.js';
 import { eventsService } from '../../../../service/index.js';
-import { toAdminEvent } from '../../dto/admin/adminEvent.dto.js';
 import type { EventPatchData } from '../../dto/admin/eventPatch.dto.js';
 import { parseEventId } from '../../dto/eventId.dto.js';
+import { toAdminEventView } from './adminEventViews.js';
 
 export const updateEvent = async (req: Request, res: Response): Promise<void> => {
     const id = parseEventId(req.params.id);
@@ -14,5 +14,5 @@ export const updateEvent = async (req: Request, res: Response): Promise<void> =>
         req.validatedData as EventPatchData,
         now,
     );
-    res.json({ event: toAdminEvent(event, now) });
+    res.json({ event: await toAdminEventView(event, now) });
 };
