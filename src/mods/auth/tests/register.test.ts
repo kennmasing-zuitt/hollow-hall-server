@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { usersService } from '../../users/service/index.js';
 import { UserModel } from '../../users/db/user.model.js';
 import { api, registerTestUser, testUser } from './auth.helpers.js';
-import { AUTH_URLS } from '../rest/routes/paths.js';
+import { AUTH_URLS } from '../rest/v1/paths.js';
 import { authService } from '../service/index.js';
 
 describe(`POST ${AUTH_URLS.register}`, () => {

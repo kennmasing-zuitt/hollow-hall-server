@@ -1,6 +1,7 @@
 import type { Router } from 'express';
+import type { ApiVersion } from '../core/config/api.js';
 
-export type ApiVersion = 'v1' | 'v2';
+export type { ApiVersion };
 
 export interface AppModule {
     name: string;

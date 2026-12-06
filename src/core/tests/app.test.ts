@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { Router } from 'express';
 import { createApp } from '../loaders/app.js';
-import { AUTH_URLS } from '../../mods/auth/rest/routes/paths.js';
+import { AUTH_URLS } from '../../mods/auth/rest/v1/paths.js';
 import type { AppModule } from '../../shared/shared.types.js';
 
 const api = () => request(createApp());

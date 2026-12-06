@@ -120,9 +120,10 @@ function parseBody(raw) {
 // Each step names the router route it covers (map-check reads `route`), the request, the
 // expected status, and an optional check of the body. `ctx` carries values between steps.
 const REGISTER = '/api/v1/auth/register';
+const REGISTER_V2 = '/api/v2/auth/register';
 export const FLOWS = {
     smoke: {
-        about: 'Health, register 201/409/422, the shared error shapes, and the removed routes',
+        about: 'Health, register 201/409/422, API versions (v2 fallback, unsupported), the shared error shapes, and the removed routes',
         steps: [
             {
                 name: 'health',
@@ -170,6 +171,28 @@ export const FLOWS = {
                     b?.message === 'Check the highlighted fields.' &&
                     typeof b?.errors?.email === 'string' &&
                     typeof b?.errors?.password === 'string',
+            },
+            {
+                name: 'v2 falls back to v1 register: 422',
+                route: 'POST /api/v2/auth/register',
+                request: () => ['POST', REGISTER_V2, {}],
+                status: 422,
+                check: (b) => b?.message === 'Check the highlighted fields.',
+            },
+            {
+                name: 'unsupported version: 404',
+                route: null, // not a route
+                request: () => ['GET', '/api/v3/auth/register'],
+                status: 404,
+                check: (b) =>
+                    b?.message === 'Unsupported API version.' && Object.keys(b).length === 1,
+            },
+            {
+                name: 'health not under /api: 404',
+                route: null, // /health is outside the API prefix
+                request: () => ['GET', '/api/v1/health'],
+                status: 404,
+                check: (b) => b?.message === 'Not found.',
             },
             {
                 name: 'unknown route: 404',
