@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { logger } from '../logger.js';
+import { safeError } from '../logging/safeError.js';
 import { createApp } from './app.js';
 
 export default function startExpress() {
@@ -10,7 +11,7 @@ export default function startExpress() {
     });
 
     server.on('error', (err) => {
-        logger.error('Server failed to start', { error: err.message });
+        logger.error('Server failed to start', { error: safeError(err) });
         process.exit(1);
     });
 

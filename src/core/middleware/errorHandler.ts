@@ -2,6 +2,8 @@ import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
 import { logger } from '../logger.js';
+import { safeError } from '../logging/safeError.js';
+import { routeTemplate } from './requestLogger.js';
 
 const MONGO_DUPLICATE_KEY = 11000;
 
@@ -15,12 +17,7 @@ function exposedHttpStatus(err: unknown): number | null {
 
 // One error shape for the client: { message } and, for field problems, { errors }.
 // Stack traces, database errors and internal messages stay in the log.
-export function errorHandler(
-    err: unknown,
-    _req: Request,
-    res: Response,
-    _next: NextFunction,
-): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
     if (err instanceof AppError) {
         res.status(err.status).json({
             message: err.message,
@@ -51,7 +48,11 @@ export function errorHandler(
         return;
     }
 
-    const error = err instanceof Error ? err : new Error(String(err));
-    logger.error('Unhandled Error', { error: error.message, stack: error.stack });
+    // Name, code and file:line frames only: the message can hold database or user data.
+    logger.error('Unhandled Error', {
+        error: safeError(err),
+        method: req.method,
+        route: routeTemplate(req),
+    });
     res.status(500).json({ message: 'Something went wrong.' });
 }

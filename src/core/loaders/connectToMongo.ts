@@ -1,25 +1,27 @@
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { logger } from '../logger.js';
+import { safeError } from '../logging/safeError.js';
 
 export async function connectDB(): Promise<void> {
-    if (env.isDevelopment) {
-        mongoose.set('debug', true);
-    }
+    // Never log queries, not even in development: query debug output prints filters and
+    // documents (emails, hashes, booking data). Kept off on purpose.
+    mongoose.set('debug', false);
+
     mongoose.connection.on('connected', () => {
         const { host, port, name } = mongoose.connection;
         logger.info('MongoDB connected', { host, port, db: name });
     });
 
-    mongoose.connection.on('error', (err: Error) => {
-        logger.error('MongoDB error', { error: err.message, stack: err.stack });
+    mongoose.connection.on('error', (err: unknown) => {
+        logger.error('MongoDB error', { error: safeError(err) });
     });
 
     mongoose.connection.on('disconnected', () => {
         logger.warn('MongoDB disconnected');
     });
 
-    await mongoose.connect(env.MONGO_URI);
+    await mongoose.connect(env.MONGO_URI); // the URI can hold a password: it is never logged
 }
 
 export async function disconnectDB(): Promise<void> {
