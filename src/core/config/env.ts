@@ -1,4 +1,4 @@
-import { bool, cleanEnv, email, num, port, str } from 'envalid';
+import { bool, cleanEnv, email, num, port, str, url } from 'envalid';
 import { namesOnlyReporter } from './utils/reporter.js';
 import { DEV_SESSION_SECRET } from './session.constants.js';
 import { commaList, mongoUri, nonEmptyStr, optionalSecret, secret } from './utils/validators.js';
@@ -31,6 +31,15 @@ export const env = cleanEnv(
         CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
         AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
         LOOKUP_RATE_LIMIT_MAX: num({ default: 30 }),
+        // Password reset (EBS-73): per email and per IP, per hour (ticket values).
+        FORGOT_PASSWORD_EMAIL_LIMIT: num({ default: 3 }),
+        FORGOT_PASSWORD_IP_LIMIT: num({ default: 10 }),
+        // Base of the link in the reset email: `${CLIENT_URL}/reset-password#token=...`. No
+        // trailing slash needed. TODO(EBS-73): Kenneth confirms the production URL.
+        CLIENT_URL: url({
+            default: 'https://hollowhall.masings.com',
+            devDefault: 'http://localhost:5173',
+        }),
         API_RATE_LIMIT_MAX: num({ default: 300, devDefault: 1000 }),
         // Number of proxies in front of the API (a hop count, never `true`)
         TRUST_PROXY: num({ default: 1 }),

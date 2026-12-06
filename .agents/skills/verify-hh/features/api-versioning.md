@@ -2,7 +2,7 @@
 
 Tickets: EBS-50. How `/api/v1` and `/api/v2` are mounted, and what a request for any other version gets. No endpoint of its own; the `/api/v2` row in the map stands for every v2 fallback route.
 
-Routes: `POST /api/v2/auth/register`, `POST /api/v2/auth/lookup`, `POST /api/v2/auth/sign-in` (the v2 twin of the v1 route; every other `/api/v1` route gets a twin the same way)
+Routes: `POST /api/v2/auth/register`, `POST /api/v2/auth/lookup`, `POST /api/v2/auth/sign-in`, `POST /api/v2/auth/forgot-password`, `POST /api/v2/auth/reset-password` (the v2 twin of the v1 route; every other `/api/v1` route gets a twin the same way)
 
 ## Sub-features
 

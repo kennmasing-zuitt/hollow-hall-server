@@ -47,6 +47,13 @@ export class ConflictError extends AppError {
     }
 }
 
+// The thing was there but is no longer usable (a reset link that expired or was already used).
+export class GoneError extends AppError {
+    constructor(message = 'Gone.') {
+        super(410, 'GONE', message);
+    }
+}
+
 // Input rules failed. `errors` maps a field name to one message the client can show.
 export class ValidationError extends AppError {
     constructor(errors: Record<string, string>, message = 'Check the highlighted fields.') {
