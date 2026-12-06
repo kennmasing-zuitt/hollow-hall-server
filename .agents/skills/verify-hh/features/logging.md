@@ -23,7 +23,7 @@ npm run verify -- api POST '/api/v1/auth/register?csrf=SENTINEL-QS2-ebs54' '{"na
 npm run verify -- api GET '/api/v1/nope?secret=SENTINEL-QS3-ebs54' --expect 404
 grep -c 'SENTINEL\|sentinel-ebs54' .verify/logs/app.log      # prints 0
 grep 'Request finished' .verify/logs/app.log
-npm run verify -- flow logging      # the same calls plus sentinel cookie/authorization/CSRF headers, then reads the log
+npm run verify -- flow logging      # the same calls plus sentinel cookie/authorization/CSRF headers, a rejected CSRF write, a signed-in me and sign-out; then reads the log: no sentinel, and not the real session id, cookie value or CSRF token (EBS-56)
 ```
 
 ## What proves it works
