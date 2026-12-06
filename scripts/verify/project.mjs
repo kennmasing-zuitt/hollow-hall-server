@@ -13,6 +13,8 @@ import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp }
 import { adminEventsFlow } from './flows/admin-events.mjs';
 import { enquiriesFlow } from './flows/enquiries.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
+import { EVENT_IDS, buildHoldsEvent } from './fixtures/events.mjs';
+import { holdsFlow } from './flows/holds.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILL = join('.agents', 'skills', 'verify-hh');
@@ -2068,6 +2070,7 @@ export const FLOWS = {
     events: eventsFlow({ withVerifyDb }),
     'admin-events': adminEventsFlow({ withVerifyDb, signInAs, Browser }),
     enquiries: enquiriesFlow({ withVerifyDb, signInAs, Browser, mail }),
+    holds: holdsFlow({ withVerifyDb, signInAs, Browser }),
 };
 
 async function runFlow(name, state) {
@@ -2212,7 +2215,7 @@ export default {
         '                                   call the running API with a cookie jar; a write first fetches the CSRF token; logged to the evidence folder',
         'sign-in-as <email> [--admin] [--jar <name>]   put a user and a session in the verify database and the signed cookie in the jar',
         'mail [--clear] [--refuse on|off]   what the verify mail catcher got (to, subject, text hash); --clear forgets it, --refuse on makes it refuse recipients (550)',
-        'seed-events                        replace the verify database events with the fixed set (EBS-58; ids in the events-public feature file)',
+        'seed-events [--holds]               replace the verify database events with the fixed set (EBS-58; ids in the events-public feature file); --holds adds the Verify Holds event (EBS-61)',
         'flow <name> | flow --list          run a whole API journey; results go to the evidence folder',
         'map-check                          feature map and flows cover every route (no instance needed)',
     ],
@@ -2417,6 +2420,13 @@ export default {
             ok: enquire.status === 401 && inbox.status === 401,
             detail: `POST /api/v1/enquiries -> HTTP ${enquire.status}, GET /api/v1/admin/enquiries -> HTTP ${inbox.status}`,
         });
+        const holdsGet = await browser.request('GET', '/api/v1/holds/000000000000000000000000');
+        const holdsPost = await browser.request('POST', '/api/v1/holds', {});
+        checks.push({
+            check: 'holds module mounted (reading and making a hold are 401 signed out)',
+            ok: holdsGet.status === 401 && holdsPost.status === 401,
+            detail: `GET /api/v1/holds/:id -> HTTP ${holdsGet.status}, POST /api/v1/holds -> HTTP ${holdsPost.status}`,
+        });
         const me = await browser.request('GET', '/api/v1/auth/me');
         const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');
         checks.push({
@@ -2521,10 +2531,15 @@ export default {
         },
 
         // Puts the fixed public events (fixed ids, dates from today) into the verify database.
-        async 'seed-events'(_args, { instance }) {
+        // --holds also adds the event of `flow holds` (GA 100, VIP 50, a `last` tier with 1 ticket)
+        async 'seed-events'(args, { instance }) {
             instance.require();
-            const { inserted } = await withVerifyDb((db) => seedEvents(db));
-            return { ok: true, inserted };
+            const { inserted } = await withVerifyDb(async (db) => {
+                const seeded = await seedEvents(db);
+                if (args.holds) await db.collection('events').insertOne(buildHoldsEvent());
+                return seeded;
+            });
+            return { ok: true, inserted, ...(args.holds ? { holdsEvent: EVENT_IDS.holds } : {}) };
         },
 
         async flow(args, { instance }) {

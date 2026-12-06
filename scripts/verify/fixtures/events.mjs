@@ -31,6 +31,8 @@ export const EVENT_IDS = {
     soldOut: id(0x24),
     enquire: id(0x25),
     windows: id(0x26),
+    // Only `flow holds` adds it (after the standard 21), so the counts of the other flows stay
+    holds: id(0x27),
 };
 
 export const VENUES = {
@@ -151,4 +153,46 @@ export function buildVerifyEvents(now = new Date()) {
         }),
     );
     return docs.map((doc) => ({ ...doc, _id: new mongoose.Types.ObjectId(doc._id) }));
+}
+
+// The event `flow holds` takes tickets from (EBS-61): general admission 100, VIP 50 and a `last`
+// tier with one ticket left, for the last-ticket case. It is not part of the standard set.
+export function buildHoldsEvent(now = new Date()) {
+    const startsAt = eveningOf(now, 25);
+    return {
+        _id: new mongoose.Types.ObjectId(EVENT_IDS.holds),
+        title: 'Verify Holds',
+        acts: ['The Hold Band'],
+        description: 'Verify Holds: a verify-hh fixture event.',
+        startsAt,
+        gatesAt: new Date(startsAt.getTime() - 2 * 60 * 60 * 1000),
+        venue: VENUES.araneta,
+        category: 'Rock',
+        status: 'on_sale',
+        visibility: 'public',
+        pick: false,
+        featured: false,
+        tiers: [
+            ga(150_000),
+            {
+                ...ga(450_000),
+                id: 'vip',
+                name: 'VIP',
+                type: 'vip',
+                quantity: 50,
+                remaining: 50,
+                sortOrder: 2,
+                inclusions: ['Lounge access', 'Meet and greet'],
+            },
+            ga(99_900, {
+                id: 'last',
+                name: 'Last row',
+                quantity: 1,
+                remaining: 1,
+                sortOrder: 3,
+            }),
+        ],
+        createdAt: now,
+        updatedAt: now,
+    };
 }

@@ -48,6 +48,14 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `GET /api/v2/admin/enquiries`              | [API versioning](api-versioning.md)                    | EBS-68         |
 | `GET /api/v2/admin/enquiries/:id`          | [API versioning](api-versioning.md)                    | EBS-68         |
 | `POST /api/v2/admin/enquiries/:id/replies` | [API versioning](api-versioning.md)                    | EBS-70         |
+| `POST /api/v1/holds`                       | [Holds: create, read, change, release](holds.md)       | EBS-61         |
+| `GET /api/v1/holds/:id`                    | [Holds: create, read, change, release](holds.md)       | EBS-61         |
+| `PUT /api/v1/holds/:id`                    | [Holds: create, read, change, release](holds.md)       | EBS-61         |
+| `DELETE /api/v1/holds/:id`                 | [Holds: create, read, change, release](holds.md)       | EBS-61         |
+| `POST /api/v2/holds`                       | [API versioning](api-versioning.md)                    | EBS-61         |
+| `GET /api/v2/holds/:id`                    | [API versioning](api-versioning.md)                    | EBS-61         |
+| `PUT /api/v2/holds/:id`                    | [API versioning](api-versioning.md)                    | EBS-61         |
+| `DELETE /api/v2/holds/:id`                 | [API versioning](api-versioning.md)                    | EBS-61         |
 | `GET /api/v1/auth/csrf`                    | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
 | `GET /api/v1/auth/me`                      | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
 | `POST /api/v1/auth/sign-out`               | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
