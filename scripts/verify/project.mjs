@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp } from './core.mjs';
+import { eventsFlow, seedEvents } from './flows/events.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILL = join('.agents', 'skills', 'verify-hh');
@@ -2046,6 +2047,7 @@ export const FLOWS = {
             },
         ],
     },
+    events: eventsFlow({ withVerifyDb }),
 };
 
 async function runFlow(name, state) {
@@ -2189,6 +2191,7 @@ export default {
         'api <METHOD> <path> [json] [--expect <status>] [--jar <name>] [--fresh] [--csrf none|stale|<value>] [--origin <url>] [--file <field>=<path>[;type=<mime>]]',
         '                                   call the running API with a cookie jar; a write first fetches the CSRF token; logged to the evidence folder',
         'sign-in-as <email> [--admin] [--jar <name>]   put a user and a session in the verify database and the signed cookie in the jar',
+        'seed-events                        replace the verify database events with the fixed set (EBS-58; ids in the events-public feature file)',
         'flow <name> | flow --list          run a whole API journey; results go to the evidence folder',
         'map-check                          feature map and flows cover every route (no instance needed)',
     ],
@@ -2366,6 +2369,16 @@ export default {
             ok: profile.status === 401,
             detail: `GET /api/v1/account/profile -> HTTP ${profile.status}`,
         });
+        const eventsPick = await browser.request('GET', '/api/v1/events/pick');
+        const eventsBadId = await browser.request('GET', '/api/v1/events/not-an-id');
+        checks.push({
+            check: 'events module mounted (pick is 200 { event }, a malformed id is 404)',
+            ok:
+                eventsPick.status === 200 &&
+                'event' in (eventsPick.body ?? {}) &&
+                eventsBadId.status === 404,
+            detail: `GET /api/v1/events/pick -> HTTP ${eventsPick.status}, GET /api/v1/events/not-an-id -> HTTP ${eventsBadId.status}`,
+        });
         const me = await browser.request('GET', '/api/v1/auth/me');
         const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');
         checks.push({
@@ -2453,6 +2466,13 @@ export default {
             const browser = new Browser(originOf(state), jarFile);
             const who = await signInAs(browser, String(email), { admin: Boolean(args.admin) });
             return { ok: true, email, jar: jarName, ...who };
+        },
+
+        // Puts the fixed public events (fixed ids, dates from today) into the verify database.
+        async 'seed-events'(_args, { instance }) {
+            instance.require();
+            const { inserted } = await withVerifyDb((db) => seedEvents(db));
+            return { ok: true, inserted };
         },
 
         async flow(args, { instance }) {
