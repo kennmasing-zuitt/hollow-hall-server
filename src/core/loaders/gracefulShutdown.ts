@@ -17,6 +17,9 @@ export function logProcessFailure(
 
 export interface ShutdownDeps {
     server: Pick<Server, 'close'>;
+    // Background jobs (the hold expiry timer): stopped after the HTTP server closes and before
+    // MongoDB closes, so a scan never runs on a closed connection.
+    stopJobs?: () => Promise<void>;
     disconnect: () => Promise<void>;
     exit: (code: number) => void;
     // Force an exit when closing hangs (for example a stuck keep-alive connection)
@@ -33,10 +36,16 @@ function closeServer(server: Pick<Server, 'close'>): Promise<void> {
     });
 }
 
-// Order: stop accepting requests and wait for the running ones, then close MongoDB, then exit.
-// A second signal while this runs is only logged. A failure in either step is logged, the other
-// step still runs, and the exit code is 1. The returned promise never rejects.
-export function createShutdown({ server, disconnect, exit, timeoutMs = 10_000 }: ShutdownDeps) {
+// Order: stop accepting requests and wait for the running ones, stop the background jobs, then
+// close MongoDB, then exit. A second signal while this runs is only logged. A failure in any step
+// is logged, the other steps still run, and the exit code is 1. The returned promise never rejects.
+export function createShutdown({
+    server,
+    stopJobs,
+    disconnect,
+    exit,
+    timeoutMs = 10_000,
+}: ShutdownDeps) {
     let shuttingDown = false;
 
     return async function shutdown(signal: string, exitCode = 0): Promise<void> {
@@ -62,6 +71,12 @@ export function createShutdown({ server, disconnect, exit, timeoutMs = 10_000 }:
             code = 1;
         }
         try {
+            await stopJobs?.();
+        } catch (err) {
+            logger.error('Background jobs stop failed', { error: safeError(err) });
+            code = 1;
+        }
+        try {
             await disconnect();
         } catch (err) {
             logger.error('MongoDB disconnect failed', { error: safeError(err) });
@@ -73,9 +88,10 @@ export function createShutdown({ server, disconnect, exit, timeoutMs = 10_000 }:
     };
 }
 
-export default function gracefulShutdown(server: Server): void {
+export default function gracefulShutdown(server: Server, stopJobs?: () => Promise<void>): void {
     const shutdown = createShutdown({
         server,
+        stopJobs,
         disconnect: disconnectDB,
         exit: (code) => process.exit(code),
     });

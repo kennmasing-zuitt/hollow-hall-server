@@ -29,7 +29,7 @@ const lines = (...pairs) => ({
 const qtyError = (b) => typeof b?.errors?.qty === 'string' && b.message === b.errors.qty;
 
 // Removes every hold. Only the verify database: the name is checked.
-async function resetHolds(db) {
+export async function resetHolds(db) {
     if (db.databaseName !== 'hollow-hall-verify') {
         throw new Error(`Refusing to reset "${db.databaseName}": not the verify database.`);
     }

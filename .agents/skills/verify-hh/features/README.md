@@ -70,6 +70,8 @@ Every POST, PUT, PATCH and DELETE under `/api` needs the `X-CSRF-Token` header (
 
 Not a route: [Database readiness, migrations and test database](database.md) (EBS-53). `up` runs the migrations, `doctor` checks them, and `down` shows the close order in the server log.
 
+Not a route: [Hold expiry: timer, request-time expiry and retention](hold-expiry.md) (EBS-62). The in-process timer that ends overdue holds and returns their tickets, the 30-day TTL, and the checkout deadline rule.
+
 Not a route: [Holds and bookings: persistence, snapshots and indexes](bookings-holds-persistence.md) (EBS-60). The models, reference counters, stock moves and indexes that the hold, payment and booking routes build on.
 
 Not a route: [Email foundation](email.md) (EBS-72). The one helper for the three product emails, tested against an in-process mail catcher.

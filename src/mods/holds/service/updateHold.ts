@@ -2,6 +2,7 @@ import { withTransaction } from '../../../core/db/withTransaction.js';
 import { NotFoundError } from '../../../shared/errors/AppError.js';
 import { eventsService } from '../../events/service/index.js';
 import { holdsRepository } from '../db/repository/index.js';
+import { assertCheckoutOpen } from './checkoutGuard.js';
 import { HoldEndedError, TicketsUnavailableError } from './errors.js';
 import { withLiveEvent, type HoldResult } from './holdResult.js';
 import { normalizeLines, type LineInput } from './normalizeLines.js';
@@ -21,9 +22,7 @@ export async function updateHold(
     const updated = await withTransaction(async (session) => {
         const hold = await holdsRepository.findOwnedById(holdId, userId, session);
         if (!hold) throw new NotFoundError('Hold not found.');
-        if (hold.status !== 'active' || hold.expiresAt.getTime() <= now.getTime()) {
-            throw new HoldEndedError();
-        }
+        assertCheckoutOpen(hold, now);
 
         const event = await eventsService.getPublicEvent(String(hold.eventId), session);
         const held = new Map<string, number>();

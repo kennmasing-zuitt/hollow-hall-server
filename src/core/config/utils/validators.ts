@@ -30,3 +30,13 @@ export const nonEmptyStr = makeValidator<string>((input) => {
     if (input.trim() === '') throw new EnvError('must not be empty');
     return input;
 });
+
+// A whole number between `min` and `max` (both included).
+export const intInRange = (min: number, max: number) =>
+    makeValidator<number>((input) => {
+        const value = Number(input);
+        if (input.trim() === '' || !Number.isInteger(value) || value < min || value > max) {
+            throw new EnvError(`must be a whole number from ${min} to ${max}`);
+        }
+        return value;
+    });

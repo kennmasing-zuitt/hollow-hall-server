@@ -1,6 +1,6 @@
 # Holds: create, read, change, release
 
-Tickets: EBS-61. A signed-in buyer holds tickets for a short time, reads the hold, changes the tickets and gives them back. Not here: payment and `payment-options` (EBS-63), the expiry timer (EBS-62), bookings (EBS-64).
+Tickets: EBS-61. A signed-in buyer holds tickets for a short time, reads the hold, changes the tickets and gives them back. Not here: payment and `payment-options` (EBS-63), bookings (EBS-64). The expiry timer is in [Hold expiry](hold-expiry.md) (EBS-62).
 
 Routes: `POST /api/v1/holds`, `GET /api/v1/holds/:id`, `PUT /api/v1/holds/:id`, `DELETE /api/v1/holds/:id` (and their `/api/v2` twins)
 
@@ -56,5 +56,5 @@ npm run verify -- map-check
 
 - `seed-events` without `--holds` does not add the Verify Holds event; `flow holds` adds it itself.
 - A manual run leaves holds in the verify database. Release them (DELETE) before you run another flow, or run `flow holds`, which empties the holds first.
-- Hold times use the API process clock; a hold read after `expiresAt` shows `expired` even before anything has ended it. The tickets of an expired hold come back when it is deleted (request-time) or, from EBS-62, when the timer runs.
+- Hold times use the API process clock; a hold read after `expiresAt` shows `expired` even before anything has ended it. The tickets of an expired hold come back when it is deleted (request-time) or, from EBS-62, when the timer runs (every 30 to 60 seconds, see [Hold expiry](hold-expiry.md)).
 - The client's `ORDER_MAX` is still 4 in the mock; the server limit is 6 (the ticket).

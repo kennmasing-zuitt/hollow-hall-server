@@ -14,6 +14,7 @@ import { adminEventsFlow } from './flows/admin-events.mjs';
 import { enquiriesFlow } from './flows/enquiries.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
 import { EVENT_IDS, buildHoldsEvent } from './fixtures/events.mjs';
+import { holdExpiryFlow } from './flows/hold-expiry.mjs';
 import { holdsFlow } from './flows/holds.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -2071,6 +2072,7 @@ export const FLOWS = {
     'admin-events': adminEventsFlow({ withVerifyDb, signInAs, Browser }),
     enquiries: enquiriesFlow({ withVerifyDb, signInAs, Browser, mail }),
     holds: holdsFlow({ withVerifyDb, signInAs, Browser }),
+    'hold-expiry': holdExpiryFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
 };
 
 async function runFlow(name, state) {
