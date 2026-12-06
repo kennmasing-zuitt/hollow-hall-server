@@ -21,7 +21,9 @@ export async function connectDB(): Promise<void> {
         logger.warn('MongoDB disconnected');
     });
 
-    await mongoose.connect(env.MONGO_URI); // the URI can hold a password: it is never logged
+    // The URI can hold a password: it is never logged. Production builds indexes only through
+    // migrations (see migrations/), never from the schemas at connect time.
+    await mongoose.connect(env.MONGO_URI, { autoIndex: !env.isProduction });
 }
 
 export async function disconnectDB(): Promise<void> {

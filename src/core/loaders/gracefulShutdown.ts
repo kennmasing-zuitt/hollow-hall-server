@@ -15,40 +15,82 @@ export function logProcessFailure(
     );
 }
 
-export default function gracefulShutdown(server: Server): void {
+export interface ShutdownDeps {
+    server: Pick<Server, 'close'>;
+    disconnect: () => Promise<void>;
+    exit: (code: number) => void;
+    // Force an exit when closing hangs (for example a stuck keep-alive connection)
+    timeoutMs?: number;
+}
+
+function closeServer(server: Pick<Server, 'close'>): Promise<void> {
+    return new Promise((resolve, reject) => {
+        server.close((err?: Error) => {
+            // A server that is not listening has nothing left to close
+            if (err && (err as { code?: string }).code !== 'ERR_SERVER_NOT_RUNNING') reject(err);
+            else resolve();
+        });
+    });
+}
+
+// Order: stop accepting requests and wait for the running ones, then close MongoDB, then exit.
+// A second signal while this runs is only logged. A failure in either step is logged, the other
+// step still runs, and the exit code is 1. The returned promise never rejects.
+export function createShutdown({ server, disconnect, exit, timeoutMs = 10_000 }: ShutdownDeps) {
     let shuttingDown = false;
 
-    function shutdown(signal: string, exitCode = 0) {
-        if (shuttingDown) return; // ignore a second Ctrl+C while closing
+    return async function shutdown(signal: string, exitCode = 0): Promise<void> {
+        if (shuttingDown) {
+            logger.info(`${signal} received, already shutting down`);
+            return;
+        }
         shuttingDown = true;
         logger.info(`${signal} received, shutting down`);
 
-        // 1. Stop accepting new requests; wait for in-flight ones to finish
-        server.close(async () => {
-            // 2. Close the database connection
-            await disconnectDB();
-            logger.info('Shutdown complete');
-            // 3. Exit (1 after a crash, 0 after a signal)
-            process.exit(exitCode);
-        });
-
-        // Safety net: force exit if something hangs (e.g. a stuck keep-alive connection)
-        setTimeout(() => {
+        const timer = setTimeout(() => {
             logger.error('Forced shutdown after timeout');
-            process.exit(1);
-        }, 10_000).unref();
-    }
+            exit(1);
+        }, timeoutMs);
+        timer.unref();
 
-    process.on('SIGINT', () => shutdown('SIGINT'));
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
+        let code = exitCode;
+        try {
+            await closeServer(server);
+            logger.info('HTTP server closed');
+        } catch (err) {
+            logger.error('HTTP server close failed', { error: safeError(err) });
+            code = 1;
+        }
+        try {
+            await disconnect();
+        } catch (err) {
+            logger.error('MongoDB disconnect failed', { error: safeError(err) });
+            code = 1;
+        }
+        clearTimeout(timer);
+        logger.info('Shutdown complete');
+        exit(code);
+    };
+}
+
+export default function gracefulShutdown(server: Server): void {
+    const shutdown = createShutdown({
+        server,
+        disconnect: disconnectDB,
+        exit: (code) => process.exit(code),
+    });
+
+    // Exit code 0 after a signal, 1 after a crash
+    process.on('SIGINT', () => void shutdown('SIGINT'));
+    process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
     process.on('unhandledRejection', (reason) => {
         logProcessFailure('unhandledRejection', reason);
-        shutdown('unhandledRejection', 1);
+        void shutdown('unhandledRejection', 1);
     });
 
     process.on('uncaughtException', (err) => {
         logProcessFailure('uncaughtException', err);
-        shutdown('uncaughtException', 1);
+        void shutdown('uncaughtException', 1);
     });
 }
