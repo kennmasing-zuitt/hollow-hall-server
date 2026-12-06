@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { usersService } from '../../users/service/index.js';
 import { UserModel } from '../../users/db/user.model.js';
-import { api, registerTestUser, testUser } from './auth.helpers.js';
+import { csrfAgent, registerTestUser, testUser } from './auth.helpers.js';
 import { AUTH_URLS } from '../rest/v1/paths.js';
 import { authService } from '../service/index.js';
 import { captureLogs, expectNoSentinels, type LogCapture } from '../../../tests/logCapture.js';
 
 describe(`POST ${AUTH_URLS.register}`, () => {
     it('creates a user without returning the password', async () => {
-        const res = await api().post(AUTH_URLS.register).send(testUser);
+        const res = await (await csrfAgent()).post(AUTH_URLS.register).send(testUser);
 
         expect(res.status).toBe(201);
         expect(res.body).toEqual({ message: 'Registered! You can now log in.' });
@@ -20,7 +20,7 @@ describe(`POST ${AUTH_URLS.register}`, () => {
 
     it('rejects a duplicate email with 409 and errors.email', async () => {
         await registerTestUser(); // seed via service
-        const res = await api().post(AUTH_URLS.register).send(testUser); // hit the route
+        const res = await (await csrfAgent()).post(AUTH_URLS.register).send(testUser); // hit the route
 
         expect(res.status).toBe(409);
         expect(res.body).toEqual({
@@ -30,7 +30,9 @@ describe(`POST ${AUTH_URLS.register}`, () => {
     });
 
     it('rejects an invalid email with 422 and errors.email', async () => {
-        const res = await api()
+        const res = await (
+            await csrfAgent()
+        )
             .post(AUTH_URLS.register)
             .send({ ...testUser, email: 'not-an-email' });
 
@@ -40,7 +42,9 @@ describe(`POST ${AUTH_URLS.register}`, () => {
     });
 
     it('rejects a short password with 422 and errors.password', async () => {
-        const res = await api()
+        const res = await (
+            await csrfAgent()
+        )
             .post(AUTH_URLS.register)
             .send({ ...testUser, password: 'short' });
 
@@ -51,9 +55,10 @@ describe(`POST ${AUTH_URLS.register}`, () => {
     it('lets one of two simultaneous sign-ups with the same email win', async () => {
         await UserModel.init(); // the unique index must exist for the race to be decided by it
 
+        const client = await csrfAgent();
         const results = await Promise.all([
-            api().post(AUTH_URLS.register).send(testUser),
-            api().post(AUTH_URLS.register).send(testUser),
+            client.post(AUTH_URLS.register).send(testUser),
+            client.post(AUTH_URLS.register).send(testUser),
         ]);
 
         expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
@@ -94,8 +99,8 @@ describe('register log output', () => {
     it('logs no password or email on success (201) or on a duplicate (409)', async () => {
         const body = { name: 'SENTINEL_REG_NAME', email: sentinels[1], password: sentinels[0] };
 
-        const first = await api().post(AUTH_URLS.register).send(body);
-        const second = await api().post(AUTH_URLS.register).send(body);
+        const first = await (await csrfAgent()).post(AUTH_URLS.register).send(body);
+        const second = await (await csrfAgent()).post(AUTH_URLS.register).send(body);
 
         expect([first.status, second.status]).toEqual([201, 409]);
         expect(logs.text()).toContain('Request finished');
@@ -103,7 +108,7 @@ describe('register log output', () => {
     });
 
     it('logs no password or email on a failed validation (422)', async () => {
-        const res = await api().post(AUTH_URLS.register).send({
+        const res = await (await csrfAgent()).post(AUTH_URLS.register).send({
             name: 'SENTINEL_REG_NAME',
             email: 'sentinel-reg-ebs54@bad',
             password: sentinels[0],
@@ -119,7 +124,9 @@ describe('register log output', () => {
             new Error(`db down for ${sentinels[1]} ${sentinels[0]}`),
         );
 
-        const res = await api()
+        const res = await (
+            await csrfAgent()
+        )
             .post(AUTH_URLS.register)
             .send({ name: 'SENTINEL_REG_NAME', email: sentinels[1], password: sentinels[0] });
 

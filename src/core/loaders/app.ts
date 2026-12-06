@@ -1,12 +1,18 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import session from 'express-session';
+import type { Store } from 'express-session';
 import { mods as productMods } from '../../mods/index.js';
 import type { AppModule } from '../../shared/shared.types.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { notFound } from '../middleware/notFound.js';
 import { corsOptions } from '../config/cors.js';
 import { env } from '../config/env.js';
+import { sessionOptions, validateSessionConfig } from '../config/session.js';
+import { createSessionStore } from '../session/store.js';
+import { requireCsrf } from '../middleware/csrf.js';
+import { originGuard } from '../middleware/originGuard.js';
 import { apiLimiter } from '../middleware/rateLimit.js';
 import { requestId } from '../middleware/requestId.js';
 import { requestLogger } from '../middleware/requestLogger.js';
@@ -14,9 +20,14 @@ import { unsupportedVersion } from '../middleware/unsupportedVersion.js';
 import { API_BASE } from '../config/api.js';
 import { resolveMounts, validateModules } from './mountRoutes.js';
 
-// Tests pass `mods` to mount extra modules (for example the example template).
-export function createApp({ mods = productMods }: { mods?: AppModule[] } = {}): express.Express {
-    // Fails at start-up, before anything is mounted
+// Tests pass `mods` to mount extra modules (for example the example template) and may pass a
+// session store.
+export function createApp({
+    mods = productMods,
+    sessionStore,
+}: { mods?: AppModule[]; sessionStore?: Store } = {}): express.Express {
+    // Fail at start-up, before anything is mounted
+    validateSessionConfig();
     validateModules(mods);
 
     const app = express();
@@ -28,6 +39,7 @@ export function createApp({ mods = productMods }: { mods?: AppModule[] } = {}): 
     app.use(requestLogger);
     app.use(helmet());
     app.use(cors(corsOptions));
+    app.use(originGuard);
     app.use(express.json({ limit: '1mb' }));
 
     // Health check
@@ -35,7 +47,10 @@ export function createApp({ mods = productMods }: { mods?: AppModule[] } = {}): 
         res.json({ status: 'ok' });
     });
 
+    // Under /api only: rate limit, then the session, then the CSRF check on every write
     app.use(API_BASE, apiLimiter);
+    app.use(API_BASE, session(sessionOptions(sessionStore ?? createSessionStore())));
+    app.use(API_BASE, requireCsrf);
 
     // REST routes from each module; a module without a v2 router is served by its v1 router
     for (const { path, router } of resolveMounts(mods)) {

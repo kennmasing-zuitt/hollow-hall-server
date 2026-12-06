@@ -90,7 +90,7 @@ describe('resetDomainData', () => {
 describe('seed script', () => {
     const baseEnv = {
         LOG_LEVEL: 'info',
-        JWT_SECRET: 'seed-test-only-secret-0123456789abcdef0123',
+        SESSION_SECRET: 'seed-test-only-secret-0123456789abcdef0123',
         CORS_ORIGINS: 'http://localhost:5173',
         // required in production (EBS-72)
         SMTP_HOST: 'smtp.test',

@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '../../../..');
 const production: Record<string, string> = {
     NODE_ENV: 'production',
     MONGO_URI: 'mongodb://localhost:27017/hollow-hall-check-test?replicaSet=rs0',
-    JWT_SECRET: 'check-only-secret-0123456789abcdef0123456789',
+    SESSION_SECRET: 'check-only-secret-0123456789abcdef0123456789',
     CORS_ORIGINS: 'https://hh.test',
     SMTP_HOST: 'smtp.relay.test',
     SMTP_USER: 'SENTINEL-USER-ebs72',

@@ -3,6 +3,7 @@ import request from 'supertest';
 import { Router } from 'express';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { bootstrappedClient } from '../../tests/sessionClient.js';
 import { createApp } from '../loaders/app.js';
 import type { AppModule } from '../../shared/shared.types.js';
 
@@ -46,10 +47,10 @@ describe('version fallback', () => {
     });
 
     it('falls back for the real auth module: POST /api/v2/auth/register {} is 422 like v1', async () => {
-        const app = createApp();
+        const client = await bootstrappedClient(createApp());
 
-        const v1 = await request(app).post('/api/v1/auth/register').send({});
-        const v2 = await request(app).post('/api/v2/auth/register').send({});
+        const v1 = await client.post('/api/v1/auth/register').send({});
+        const v2 = await client.post('/api/v2/auth/register').send({});
 
         expect(v1.status).toBe(422);
         expect(v2.status).toBe(422);

@@ -5,6 +5,7 @@ import { createApp } from '../loaders/app.js';
 import { requestId } from '../middleware/requestId.js';
 import { exampleModule } from '../../mods/_example/index.js';
 import { AUTH_URLS } from '../../mods/auth/rest/v1/paths.js';
+import { bootstrappedClient } from '../../tests/sessionClient.js';
 import { captureLogs, expectNoSentinels, type LogCapture } from '../../tests/logCapture.js';
 import type { AppModule } from '../../shared/shared.types.js';
 
@@ -41,13 +42,14 @@ describe('request log line', () => {
                 password: 'SENTINEL_PASSWORD',
             });
 
-        expect(res.status).toBe(201);
+        // The forged cookie and token fail the CSRF check; the line is still complete and clean
+        expect(res.status).toBe(403);
         const [line, ...rest] = finishedLines();
         expect(rest).toHaveLength(0);
         expect(line).toMatchObject({
             method: 'POST',
-            route: '/api/v1/auth/register',
-            status: 201,
+            route: '(unmatched)', // stopped by the CSRF check before routing
+            status: 403,
         });
         expect(typeof line?.durationMs).toBe('number');
         const requestIdLine = logs.lines().find((l) => l.includes('Request finished')) ?? '';
@@ -84,7 +86,11 @@ describe('request log line', () => {
     });
 
     it('logs one line per request, also when the request fails with 422', async () => {
-        await request(createApp())
+        const client = await bootstrappedClient(createApp());
+        logs.restore();
+        logs = captureLogs(); // only the failing request, not the token request
+
+        await client
             .post(AUTH_URLS.register)
             .send({ name: 'x', email: 'SENTINEL_BAD', password: 'x' });
 

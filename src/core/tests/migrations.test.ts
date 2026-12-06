@@ -16,6 +16,8 @@ const upUri = uriFor('migup');
 const downUri = uriFor('migdown');
 const dirUri = uriFor('migdir');
 
+const MIGRATION_FILES = ['0001-required-indexes.js', '0002-sessions-indexes.js'];
+
 const connections: mongoose.Connection[] = [];
 async function open(uri: string): Promise<mongoose.mongo.Db> {
     const conn = await mongoose.createConnection(uri).asPromise();
@@ -52,25 +54,25 @@ describe('migrate up', () => {
         db = await open(upUri);
     });
 
-    it('lists 0001 as pending on an empty database', async () => {
-        expect(await pendingMigrations(db)).toEqual(['0001-required-indexes.js']);
+    it('lists 0001 and 0002 as pending on an empty database', async () => {
+        expect(await pendingMigrations(db)).toEqual(MIGRATION_FILES);
         const status = await migrateStatus(upUri);
-        expect(status.map((s) => [s.fileName, s.appliedAt])).toEqual([
-            ['0001-required-indexes.js', 'PENDING'],
-        ]);
+        expect(status.map((s) => [s.fileName, s.appliedAt])).toEqual(
+            MIGRATION_FILES.map((file) => [file, 'PENDING']),
+        );
         expect((await indexProblems(db)).length).toBe(REQUIRED_INDEXES.length);
     });
 
     it('applies it, writes the changelog, and a second run does nothing', async () => {
-        expect(await migrateUp(upUri)).toEqual(['0001-required-indexes.js']);
+        expect(await migrateUp(upUri)).toEqual(MIGRATION_FILES);
 
         const changelog = await db.collection('changelog').find({}).toArray();
-        expect(changelog.map((c) => c.fileName)).toEqual(['0001-required-indexes.js']);
+        expect(changelog.map((c) => c.fileName)).toEqual(MIGRATION_FILES);
         expect(changelog[0]?.appliedAt).toBeInstanceOf(Date);
         expect(await pendingMigrations(db)).toEqual([]);
 
         expect(await migrateUp(upUri)).toEqual([]);
-        expect(await db.collection('changelog').countDocuments()).toBe(1);
+        expect(await db.collection('changelog').countDocuments()).toBe(MIGRATION_FILES.length);
     });
 
     it('creates every required index with its options, and nothing else', async () => {
@@ -185,11 +187,13 @@ describe('migrate down', () => {
         await migrateUp(downUri);
         expect(await indexProblems(db)).toEqual([]);
 
+        // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0002-sessions-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0001-required-indexes.js']);
 
         expect((await indexProblems(db)).length).toBe(REQUIRED_INDEXES.length);
         expect(await db.collection('changelog').countDocuments()).toBe(0);
-        expect(await pendingMigrations(db)).toEqual(['0001-required-indexes.js']);
+        expect(await pendingMigrations(db)).toEqual(MIGRATION_FILES);
     });
 });
 
