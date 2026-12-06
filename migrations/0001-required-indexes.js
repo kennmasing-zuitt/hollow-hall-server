@@ -2,7 +2,6 @@
 // Other ERD query indexes ship with the tickets that add those queries.
 // This list is frozen on purpose: a migration never changes after it has run. The expected
 // state lives in src/core/db/requiredIndexes.ts, and a test keeps both lists equal.
-// TODO(EBS-55): the User model still writes to the collection `User`, not `users`.
 
 const DAY = 24 * 60 * 60;
 

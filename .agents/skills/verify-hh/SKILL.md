@@ -34,13 +34,13 @@ It checks: both process groups alive, the server and Chrome answer, the build ma
 
 ```bash
 npm run verify -- api GET /health                              # status and JSON body
-npm run verify -- api POST /api/v1/auth/register '{"name":"A","email":"a@example.com","password":"Password123!"}' --expect 201
+npm run verify -- api POST /api/v1/auth/register '{"firstName":"A","lastName":"B","email":"a@example.com","password":"Password123!"}' --expect 201
 npm run verify -- api GET /api/v1/auth/csrf --fresh --expect 200   # a new cookie jar; the token is shown by length only
 npm run verify -- sign-in-as a@example.com [--admin]            # a user and a session in the verify database, the signed cookie in the jar
 npm run verify -- api GET /api/v1/auth/me --expect 200          # signed in as that user
 npm run verify -- flow --list                                  # smoke, session, logging
 npm run verify -- flow session                                 # csrf, me 401, CSRF on writes, foreign origin, sign-in-as, sign-out, v2 twins
-npm run verify -- flow smoke                                   # health, register 201/409/422, removed routes 404
+npm run verify -- flow smoke                                   # health, lookup, register 201/409/422, removed routes 404
 npm run verify -- flow logging                                 # sentinel secrets in URL, headers and body, then reads the server log: none leaked
 npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
 ```

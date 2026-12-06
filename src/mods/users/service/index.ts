@@ -1,11 +1,15 @@
 import { create } from './create.js';
+import { existsByEmail } from './existsByEmail.js';
 import { findByEmail } from './findByEmail.js';
 import { findById } from './findById.js';
-import { setRoles } from './setRoles.js';
+import { fullName } from './fullName.js';
+import { setRole } from './setRole.js';
 
 export const usersService = {
     create,
+    existsByEmail,
     findByEmail,
     findById,
-    setRoles,
+    fullName,
+    setRole,
 };

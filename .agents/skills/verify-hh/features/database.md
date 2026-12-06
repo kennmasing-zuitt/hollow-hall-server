@@ -23,7 +23,7 @@ Routes: none (map-check lists no route for this feature; `GET /health` only prov
 npm run verify -- up                      # starts a private rs0, runs migrate-mongo up, then the server
 npm run verify -- doctor                  # includes "migrations: none pending" and "required indexes present"
 npm run verify -- api GET /health --expect 200
-npm run verify -- api POST /api/v1/auth/register '{"name":"A","email":"a@example.com","password":"Password123!"}' --expect 201
+npm run verify -- api POST /api/v1/auth/register '{"firstName":"A","lastName":"B","email":"a@example.com","password":"Password123!"}' --expect 201
 npm run verify -- down                    # the server log shows: HTTP server closed, then MongoDB connection closed
 MONGO_URI=<the verify db uri from .verify/server.json> npm run migrate:status
 ```
@@ -39,6 +39,6 @@ MONGO_URI=<the verify db uri from .verify/server.json> npm run migrate:status
 ## Gotchas
 
 - `doctor` fails "migrations: none pending" when a migration file is not in the changelog: run `down` then `up`.
-- The `User` model still writes to the collection `User`, not `users` (TODO(EBS-55)). The `users.email` unique index from the migration is on `users`; until EBS-55, register's 409 comes from the model's own index.
+- The User model writes to `users` (EBS-55). In production Mongoose builds no index (`autoIndex` off): the unique `users.email` index comes from migration 0001, and register's 409 race is decided by it. Migration 0003 moves any old `User` collection into `users` (see [Registration](auth-register.md)).
 - Only the indexes in `requiredIndexes.ts` are checked at start-up. Other ERD indexes ship with the ticket that adds their queries.
 - `up` still starts Chrome (verify-core v1 behaviour, not changed here).

@@ -1,9 +1,8 @@
-import { UserDocument } from '../../db/users.types.js';
-import { UserModel } from '../../db/user.model.js';
+import type { Session } from '../../../../core/db/withTransaction.js';
+import { User } from '../users.types.js';
+import { UserModel } from '../user.model.js';
 
-export const findByEmail = async (email: string): Promise<UserDocument | null> => {
-    const doc = await UserModel.findOne({
-        email: email.toLowerCase(),
-    });
-    return doc ? doc : null;
-};
+export const findByEmail = async (email: string, session?: Session): Promise<User | null> =>
+    UserModel.findOne({ email: email.trim().toLowerCase() })
+        .session(session ?? null)
+        .lean<User>();

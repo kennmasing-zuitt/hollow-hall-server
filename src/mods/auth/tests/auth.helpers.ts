@@ -1,7 +1,6 @@
 import type { Express } from 'express';
 import { createApp } from '../../../core/loaders/app.js';
 import { authService } from '../service/index.js';
-import { RoleKey } from '../../users/db/users.enum.js';
 import { usersService } from '../../users/service/index.js';
 import {
     bootstrappedClient,
@@ -17,16 +16,17 @@ export const csrfAgent = (forApp: Express = app): Promise<SessionClient> =>
 export const plainClient = (): SessionClient => sessionClient(app);
 
 export const testUser = {
-    name: 'Test User',
+    firstName: 'Test',
+    lastName: 'User',
     email: 'test@example.com',
     password: 'Password123!',
 };
 
-// Seeds a user directly through the service (no HTTP)
+// Seeds a user directly through the service (no HTTP). `user.id` is the id as a string.
 export async function registerTestUser(overrides: Partial<typeof testUser> = {}) {
     const body = { ...testUser, ...overrides };
-    const user = await authService.register(body.name, body.email, body.password);
-    return { user, body };
+    const user = await authService.register(body);
+    return { user: { ...user, id: String(user._id) }, body };
 }
 
 // Signs `client` in as the user (new session id, new CSRF token) and returns the new token
@@ -42,7 +42,7 @@ export async function signedInClient(
     options: { admin?: boolean; email?: string; app?: Express } = {},
 ): Promise<{ client: SessionClient; userId: string }> {
     const { user } = await registerTestUser(options.email ? { email: options.email } : {});
-    if (options.admin) await usersService.setRoles(user.id, [RoleKey.appAdmin]);
+    if (options.admin) await usersService.setRole(user.id, 'admin');
     const client = await csrfAgent(options.app);
     await signInAs(client, user.id);
     return { client, userId: user.id };

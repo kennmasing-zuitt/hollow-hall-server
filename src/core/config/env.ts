@@ -30,6 +30,7 @@ export const env = cleanEnv(
         BCRYPT_SALT_ROUNDS: num({ default: 10 }),
         CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
         AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
+        LOOKUP_RATE_LIMIT_MAX: num({ default: 30 }),
         API_RATE_LIMIT_MAX: num({ default: 300, devDefault: 1000 }),
         // Number of proxies in front of the API (a hop count, never `true`)
         TRUST_PROXY: num({ default: 1 }),

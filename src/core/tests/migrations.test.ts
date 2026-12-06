@@ -16,7 +16,11 @@ const upUri = uriFor('migup');
 const downUri = uriFor('migdown');
 const dirUri = uriFor('migdir');
 
-const MIGRATION_FILES = ['0001-required-indexes.js', '0002-sessions-indexes.js'];
+const MIGRATION_FILES = [
+    '0001-required-indexes.js',
+    '0002-sessions-indexes.js',
+    '0003-users-collection.js',
+];
 
 const connections: mongoose.Connection[] = [];
 async function open(uri: string): Promise<mongoose.mongo.Db> {
@@ -54,7 +58,7 @@ describe('migrate up', () => {
         db = await open(upUri);
     });
 
-    it('lists 0001 and 0002 as pending on an empty database', async () => {
+    it('lists every migration as pending on an empty database', async () => {
         expect(await pendingMigrations(db)).toEqual(MIGRATION_FILES);
         const status = await migrateStatus(upUri);
         expect(status.map((s) => [s.fileName, s.appliedAt])).toEqual(
@@ -188,6 +192,7 @@ describe('migrate down', () => {
         expect(await indexProblems(db)).toEqual([]);
 
         // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0003-users-collection.js']);
         expect(await migrateDown(downUri)).toEqual(['0002-sessions-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0001-required-indexes.js']);
 

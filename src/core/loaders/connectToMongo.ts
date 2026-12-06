@@ -3,13 +3,12 @@ import { env } from '../config/env.js';
 import { logger } from '../logger.js';
 import { safeError } from '../logging/safeError.js';
 
-// TODO(EBS-55): autoIndex stays on in every environment, production included. The User model
-// still writes to the collection `User`, and migration 0001 only guards `users`, so the schema is
-// the only thing that builds the unique email index the live sign-up depends on (register uses
-// E11000 to detect a duplicate email). When EBS-55 moves the model to `users`, turn it off in
-// production and let migrations own every index.
-export function mongoConnectOptions(): mongoose.ConnectOptions {
-    return { autoIndex: true };
+// Indexes: in production migrations own every index (migrate-mongo runs before the app starts, see
+// src/core/db/requiredIndexes.ts), so Mongoose builds none. Everywhere else the schema may build
+// its own, so local development and tests work on an empty database. `users.email` is unique in
+// both cases: migration 0001 makes it, and a test proves it.
+export function mongoConnectOptions(nodeEnv: string = env.NODE_ENV): mongoose.ConnectOptions {
+    return { autoIndex: nodeEnv !== 'production' };
 }
 
 export async function connectDB(): Promise<void> {

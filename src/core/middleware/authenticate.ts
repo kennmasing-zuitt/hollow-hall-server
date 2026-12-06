@@ -1,7 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { UnauthorizedError } from '../../shared/errors/AppError.js';
 import { usersService } from '../../mods/users/service/index.js';
-import { RoleKey } from '../../mods/users/db/users.enum.js';
 
 const destroy = (req: Request): Promise<void> =>
     new Promise((resolve) => req.session.destroy(() => resolve()));
@@ -21,7 +20,6 @@ export async function authenticate(
         await destroy(req);
         throw new UnauthorizedError();
     }
-    const isAdmin = user.roles.some((role) => role.key === RoleKey.appAdmin);
-    req.user = { id: String(user._id), role: isAdmin ? 'admin' : 'customer' };
+    req.user = { id: String(user._id), role: user.role };
     next();
 }

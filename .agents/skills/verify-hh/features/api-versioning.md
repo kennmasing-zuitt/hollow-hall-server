@@ -2,7 +2,7 @@
 
 Tickets: EBS-50. How `/api/v1` and `/api/v2` are mounted, and what a request for any other version gets. No endpoint of its own; the `/api/v2` row in the map stands for every v2 fallback route.
 
-Routes: `POST /api/v2/auth/register` (the v2 twin of the v1 route; every other `/api/v1` route gets a twin the same way)
+Routes: `POST /api/v2/auth/register`, `POST /api/v2/auth/lookup` (the v2 twin of the v1 route; every other `/api/v1` route gets a twin the same way)
 
 ## Sub-features
 
@@ -22,20 +22,21 @@ Routes: `POST /api/v2/auth/register` (the v2 twin of the v1 route; every other `
 ```bash
 npm run verify -- api POST /api/v1/auth/register '{}' --expect 422
 npm run verify -- api POST /api/v2/auth/register '{}' --expect 422
-npm run verify -- api POST /api/v2/auth/register '{"name":"V","email":"v2-<time>@example.com","password":"Password123!"}' --expect 201
+npm run verify -- api POST /api/v2/auth/register '{"firstName":"V","lastName":"Two","email":"v2-<time>@example.com","password":"Password123!"}' --expect 201
+npm run verify -- api POST /api/v2/auth/lookup '{"email":"v2-<time>@example.com"}' --expect 200
 npm run verify -- api GET /api/v3/auth/register --expect 404
 npm run verify -- api GET /api/v1/health --expect 404
-npm run verify -- flow smoke     # steps "v2 falls back to v1 register: 422", "unsupported version: 404", "health not under /api: 404"
+npm run verify -- flow smoke     # steps "v2 falls back to v1 register: 422", "v2 falls back to v1 lookup: 200", "unsupported version: 404", "health not under /api: 404"
 npm run verify -- map-check
 ```
 
 ## What proves it works
 
-- v1 and v2 `register` with `{}`: both `"status": 422`, same body (`message` `Check the highlighted fields.`, `errors` for name, email, password).
-- v2 `register` with a valid body: `"status": 201`, `Registered! You can now log in.` (fallback reaches the real service).
+- v1 and v2 `register` with `{}`: both `"status": 422`, same body (`message` `Check the highlighted fields.`, `errors` for firstName, lastName, email, password).
+- v2 `register` with a valid body: `"status": 201`, body `{ user: { id, name, email, role } }` (fallback reaches the real service). v2 `lookup` answers `{ exists }` the same way.
 - `GET /api/v3/auth/register`: `"status": 404`, body exactly `{ "message": "Unsupported API version." }`.
 - `GET /api/v1/health`: `"status": 404`, `Not found.` (health is not under the prefix).
-- `flow smoke`: `"ok": true`, 10 passed, 0 failed. `map-check` lists the v2 route, `"ok": true`.
+- `flow smoke`: `"ok": true`, 20 passed, 0 failed. `map-check` lists the v2 route, `"ok": true`.
 - Vitest: `src/core/tests/mountRoutes.test.ts` (start-up checks, fallback resolution, `isApiVersion`), `src/core/tests/versioning.test.ts` (fallback, override, unsupported version, generic 404, health, bad key throws, static before `/:id`, version-neutral services).
 
 ## Gotchas

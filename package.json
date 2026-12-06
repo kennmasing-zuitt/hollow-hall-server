@@ -21,6 +21,7 @@
         "format:check": "prettier --check .",
         "seed": "tsx --env-file=.env src/scripts/seed.ts",
         "seed:reset": "tsx --env-file=.env src/scripts/seed.ts --reset",
+        "admin:grant": "tsx --env-file=.env src/scripts/adminRole.ts",
         "email:check": "tsx --env-file-if-exists=.env src/scripts/checkSmtp.ts",
         "verify": "node scripts/verify/cli.mjs"
     },

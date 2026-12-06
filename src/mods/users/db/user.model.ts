@@ -1,46 +1,39 @@
 import { model, Schema } from 'mongoose';
-import { ROLE_KEY_VALUES, RoleKey } from './users.enum.js';
-import bcrypt from 'bcryptjs';
+import { PH_MOBILE_STORED } from './mobile.js';
+import { USER_ROLES } from './users.enum.js';
 
-const UserRoleSchema = new Schema({
-    key: {
-        type: String,
-        required: true,
-        enum: ROLE_KEY_VALUES,
-        default: RoleKey.user,
-    },
-});
-
+// ERD v7 `users`. `name` is computed from firstName and lastName, never stored.
 export const UserSchema = new Schema(
     {
-        name: { type: String, required: true, trim: true },
+        firstName: { type: String, required: true, trim: true, minlength: 1, maxlength: 50 },
+        lastName: { type: String, required: true, trim: true, minlength: 1, maxlength: 50 },
         email: {
             type: String,
             required: true,
             unique: true,
+            immutable: true, // an email never changes after sign-up
             lowercase: true,
             trim: true,
+            maxlength: 254,
         },
-        password: { type: String, required: true, select: false },
-        roles: {
-            type: [UserRoleSchema],
-            default: () => [{ key: RoleKey.user }],
+        passwordHash: { type: String, required: true, select: false },
+        mobile: { type: String, match: PH_MOBILE_STORED },
+        address: {
+            city: { type: String, trim: true, maxlength: 60 },
         },
+        role: { type: String, required: true, enum: USER_ROLES, default: 'customer' },
+        photoUrl: { type: String }, // unused until the profile photo ticket (EBS-57)
     },
     {
-        collection: 'User',
+        collection: 'users',
         timestamps: true,
+        versionKey: false, // the ERD has no __v on users
         toJSON: {
             virtuals: true, // adds `id`
             versionKey: false, // drops `__v`
             transform: (_doc, ret: Record<string, unknown>) => {
-                const { password: _password, ...rest } = ret; // never leaks in responses
+                const { passwordHash: _passwordHash, ...rest } = ret; // never leaks in responses
                 return rest;
-            },
-        },
-        methods: {
-            comparePassword(candidate: string) {
-                return bcrypt.compare(candidate, this.password);
             },
         },
     },

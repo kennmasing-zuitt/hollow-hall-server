@@ -3,6 +3,7 @@ import { versionPrefix } from '../../../../core/config/api.js';
 export const AUTH_BASE = '/auth';
 
 export const AUTH_PATHS = {
+    lookup: '/lookup',
     register: '/register',
     login: '/login',
     csrf: '/csrf',
@@ -11,6 +12,7 @@ export const AUTH_PATHS = {
 } as const;
 
 export const AUTH_URLS = {
+    lookup: `${versionPrefix('v1')}${AUTH_BASE}${AUTH_PATHS.lookup}`,
     register: `${versionPrefix('v1')}${AUTH_BASE}${AUTH_PATHS.register}`,
     login: `${versionPrefix('v1')}${AUTH_BASE}${AUTH_PATHS.login}`,
     csrf: `${versionPrefix('v1')}${AUTH_BASE}${AUTH_PATHS.csrf}`,

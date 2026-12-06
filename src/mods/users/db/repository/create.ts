@@ -1,5 +1,10 @@
-import { CreateUserData, UserDocument } from '../../db/users.types.js';
-import { UserModel } from '../../db/user.model.js';
+import type { Session } from '../../../../core/db/withTransaction.js';
+import { CreateUserData, User } from '../users.types.js';
+import { UserModel } from '../user.model.js';
 
-export const create = async (data: CreateUserData): Promise<UserDocument> =>
-    await UserModel.create(data);
+// Returns the stored user without the password hash.
+export const create = async (data: CreateUserData, session?: Session): Promise<User> => {
+    const [doc] = await UserModel.create([data], { session });
+    const { passwordHash: _passwordHash, ...user } = doc!.toObject();
+    return user;
+};
