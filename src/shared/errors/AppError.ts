@@ -60,3 +60,13 @@ export class ValidationError extends AppError {
         super(422, 'VALIDATION_ERROR', message, undefined, errors);
     }
 }
+
+// An event (or other thing) cannot go live yet. `problems` lists, in plain words, what is missing.
+export class NotReadyError extends AppError {
+    constructor(
+        public problems: string[],
+        message = 'This event is not ready to publish.',
+    ) {
+        super(422, 'NOT_READY', message);
+    }
+}

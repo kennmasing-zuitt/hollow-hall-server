@@ -28,6 +28,8 @@ export type TierDoc = {
     includesAdmission?: boolean;
     boxes?: number;
     booked?: number;
+    ageRule?: string;
+    releaseLabel?: string;
 };
 
 // An event as stored (ERD v7 `events`), reduced to what tests need.
@@ -112,7 +114,7 @@ export function buildEvent(overrides: Partial<EventDoc> = {}): EventDoc {
             detail: 'Shuttle from the mall',
             city: 'Parañaque',
         },
-        category: 'music',
+        category: 'Bands',
         status: 'on_sale',
         visibility: 'public',
         pick: false,

@@ -1,0 +1,123 @@
+import type { EventRecord, TierRecord } from '../../../../db/event.types.js';
+import { isEventClosed } from '../../../../service/availability.js';
+import { centavosToPesos } from './pesos.dto.js';
+
+// The admin shape the client mocks use (src/mocks/adminEvents.js): flat venue fields, pesos, blank
+// text as "", a blank instant as "", and numbers the server works out. Never sent: priceCentavos,
+// remaining, qrSecret or any stored id of another collection.
+// TODO(EBS-60): bookingCount (and each tier's booked from bookings) is 0 until bookings exist.
+// TODO(EBS-67): refundedCount and refunded stay 0 / false until cancel and refunds exist.
+// TODO(EBS-68): each tier's enquiries is 0 until enquiries exist.
+
+const iso = (value: Date | null | undefined): string => value?.toISOString() ?? '';
+
+export type AdminStatus = 'draft' | 'on_sale' | 'past' | 'cancelled';
+
+// An on-sale event whose show has started is "past"
+export const adminStatus = (event: EventRecord, now: Date): AdminStatus =>
+    event.status === 'on_sale' && isEventClosed(event, now) ? 'past' : event.status;
+
+// The pick shows only while it is eligible: on sale, listed and not started
+export const isEligiblePick = (event: EventRecord, now: Date): boolean =>
+    event.pick === true &&
+    event.status === 'on_sale' &&
+    event.visibility === 'public' &&
+    event.startsAt?.getTime() >= now.getTime();
+
+export function toAdminTier(tier: TierRecord) {
+    return {
+        id: tier.id,
+        name: tier.name,
+        type: tier.type,
+        price: tier.priceCentavos == null ? null : centavosToPesos(tier.priceCentavos),
+        quantity: tier.quantity ?? null,
+        sold: tier.sold ?? 0,
+        salesStartAt: tier.salesStartAt?.toISOString() ?? null,
+        salesEndAt: tier.salesEndAt?.toISOString() ?? null,
+        sortOrder: tier.sortOrder ?? 0,
+        description: tier.description ?? '',
+        benefits: tier.benefits ?? [],
+        inclusions: tier.inclusions ?? [],
+        summary: tier.summary ?? [],
+        includesAdmission: tier.includesAdmission ?? false,
+        waitlist: tier.waitlist ?? false,
+        ageRule: tier.ageRule ?? '',
+        releaseLabel: tier.releaseLabel ?? '',
+        entryNote: tier.entryNote ?? '',
+        maxParty: tier.maxParty ?? null,
+        boxes: tier.boxes ?? null,
+        booked: tier.booked ?? 0,
+        enquiries: 0,
+        photoId: tier.photoId ?? '',
+    };
+}
+
+// Capacity, sold and gross come from the tiers; an enquiry tier has no stock or price.
+// TODO(EBS-60): gross is the current tier price x sold, so a price edit after sales changes it;
+// use the booked totals once bookings exist.
+function totals(tiers: TierRecord[]): { capacity: number; sold: number; grossCentavos: number } {
+    let capacity = 0;
+    let sold = 0;
+    let grossCentavos = 0;
+    for (const tier of tiers) {
+        if (tier.type === 'enquire') continue;
+        capacity += tier.quantity ?? 0;
+        sold += tier.sold ?? 0;
+        grossCentavos += (tier.priceCentavos ?? 0) * (tier.sold ?? 0);
+    }
+    return { capacity, sold, grossCentavos };
+}
+
+export function toAdminEvent(event: EventRecord, now: Date) {
+    const tiers = [...(event.tiers ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const { capacity, sold, grossCentavos } = totals(tiers);
+    const venue = event.venue ?? {};
+    return {
+        id: String(event._id),
+        title: event.title ?? '',
+        headliner: event.headliner ?? '',
+        presentedBy: event.presentedBy ?? '',
+        description: event.description ?? '',
+        acts: event.acts ?? [],
+        startsAt: iso(event.startsAt),
+        gatesAt: iso(event.gatesAt),
+        doorsLabel: event.doorsLabel ?? '',
+        organiser: event.organiser ?? '',
+        organiserName: event.organiserName ?? '',
+        venue: venue.label ?? '',
+        venueName: venue.name ?? '',
+        venueAddress: venue.address ?? '',
+        venueDetail: venue.detail ?? '',
+        city: venue.city ?? '',
+        category: event.category ?? '',
+        admission: event.admission ?? '',
+        status: adminStatus(event, now),
+        visibility: event.visibility,
+        pick: isEligiblePick(event, now),
+        featured: event.featured ?? false,
+        tagline: event.tagline ?? '',
+        ageLimit: event.ageLimit ?? '',
+        weather: event.weather ?? '',
+        goodToKnow: event.goodToKnow ?? {},
+        lineup: { headliner: event.lineup?.headliner ?? '', members: event.lineup?.members ?? [] },
+        guestsNote: event.guestsNote ?? '',
+        faq: event.faq ?? [],
+        photoId: event.photoId ?? '',
+        photoCredit: event.photoCredit ?? '',
+        vipHeadline: event.vipHeadline ?? '',
+        vipNotIncluded: event.vipNotIncluded ?? [],
+        goLive: event.goLive ? event.goLive.toISOString() : 'now',
+        salesStartAt: event.salesStartAt?.toISOString() ?? null,
+        capacity,
+        sold,
+        gross: centavosToPesos(grossCentavos),
+        refunded: false,
+        bookingCount: 0,
+        refundedCount: 0,
+        createdAt: iso(event.createdAt),
+        updatedAt: iso(event.updatedAt),
+        tiers: tiers.map(toAdminTier),
+    };
+}
+
+export type AdminEvent = ReturnType<typeof toAdminEvent>;

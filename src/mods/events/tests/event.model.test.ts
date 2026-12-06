@@ -111,4 +111,56 @@ describe('event model', () => {
             'visibility',
         );
     });
+
+    it('lets a draft be blank, and requires title, start time and venue once it is not a draft (EBS-59)', async () => {
+        const blank = { title: '', startsAt: undefined, venue: undefined, tiers: [] };
+        expect(await invalidPaths(build({ ...blank, status: 'draft' } as never))).toEqual([]);
+
+        const onSale = await invalidPaths(build({ ...blank, status: 'on_sale' } as never));
+        expect(onSale).toEqual(expect.arrayContaining(['title', 'startsAt', 'venue']));
+        const noLabel = build({ status: 'on_sale', venue: { label: '', city: '' } });
+        expect(await invalidPaths(noLabel)).toEqual(
+            expect.arrayContaining(['venue.label', 'venue.city']),
+        );
+    });
+
+    it('accepts only the fixed category list, or none', async () => {
+        for (const category of ['P-Pop', 'OPM', 'Bands', 'Comedy', 'Festivals']) {
+            expect(await invalidPaths(build({ category }))).toEqual([]);
+        }
+        expect(await invalidPaths(build({ category: 'Free' }))).toContain('category');
+        expect(await invalidPaths(build({ category: '' }))).toContain('category');
+        const none = build();
+        none.set('category', undefined);
+        expect(await invalidPaths(none)).toEqual([]);
+    });
+
+    it('rejects a quantity below the tickets sold and a sales window that ends before it starts or after the show', async () => {
+        expect(await invalidPaths(withTier({ quantity: 5, sold: 6, remaining: 0 }))).toContain(
+            'tiers.0.quantity',
+        );
+        const startsAt = new Date(Date.now() + 10 * 86_400_000);
+        const day = (n: number): Date => new Date(Date.now() + n * 86_400_000);
+        const window = (salesStartAt: Date, salesEndAt: Date) =>
+            build({
+                startsAt,
+                gatesAt: new Date(startsAt.getTime() - 3_600_000),
+                tiers: [{ ...buildTier(), salesStartAt, salesEndAt }],
+            });
+        expect(await invalidPaths(window(day(1), day(5)))).toEqual([]);
+        expect(await invalidPaths(window(day(5), day(5)))).toContain('tiers.0.salesEndAt');
+        expect(await invalidPaths(window(day(5), day(2)))).toContain('tiers.0.salesEndAt');
+        expect(await invalidPaths(window(day(1), day(11)))).toContain('tiers.0.salesEndAt');
+    });
+
+    it('limits ageRule to 80 and releaseLabel to 40 characters', async () => {
+        expect(await invalidPaths(withTier({ ageRule: 'x'.repeat(80) }))).toEqual([]);
+        expect(await invalidPaths(withTier({ ageRule: 'x'.repeat(81) }))).toContain(
+            'tiers.0.ageRule',
+        );
+        expect(await invalidPaths(withTier({ releaseLabel: 'x'.repeat(40) }))).toEqual([]);
+        expect(await invalidPaths(withTier({ releaseLabel: 'x'.repeat(41) }))).toContain(
+            'tiers.0.releaseLabel',
+        );
+    });
 });

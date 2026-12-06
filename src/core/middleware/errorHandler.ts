@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
-import { AppError } from '../../shared/errors/AppError.js';
+import { AppError, NotReadyError } from '../../shared/errors/AppError.js';
 import { logger } from '../logger.js';
 import { safeError } from '../logging/safeError.js';
 import { routeTemplate } from './requestLogger.js';
@@ -22,6 +22,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
         res.status(err.status).json({
             message: err.message,
             ...(err.errors ? { errors: err.errors } : {}),
+            ...(err instanceof NotReadyError ? { problems: err.problems } : {}),
         });
         return;
     }

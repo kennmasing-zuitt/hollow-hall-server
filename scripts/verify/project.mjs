@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp } from './core.mjs';
+import { adminEventsFlow } from './flows/admin-events.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -2048,6 +2049,7 @@ export const FLOWS = {
         ],
     },
     events: eventsFlow({ withVerifyDb }),
+    'admin-events': adminEventsFlow({ withVerifyDb, signInAs, Browser }),
 };
 
 async function runFlow(name, state) {
