@@ -77,6 +77,70 @@ describe.each([
     });
 });
 
+async function capture(
+    production: boolean,
+    write: (log: ReturnType<typeof createAppLogger>) => void,
+): Promise<string> {
+    let out = '';
+    const stream = new Writable({
+        write(chunk: Buffer | string, _enc, done) {
+            out += String(chunk);
+            done();
+        },
+    });
+    const log = createAppLogger({ production, level: 'debug', stream });
+    write(log);
+    log.close();
+    await new Promise((resolve) => setImmediate(resolve));
+    return out;
+}
+
+// The usual winston ways of logging an Error must not write its message, in either format.
+describe.each([
+    ['development', false],
+    ['production', true],
+])('Error passed to the logger (%s)', (_name, production) => {
+    const secret = 'SENTINEL_ERR_x20 secretpw';
+    const cases: [string, (log: ReturnType<typeof createAppLogger>) => void][] = [
+        ['log.error(text, err)', (log) => log.error('A failed', new Error(secret))],
+        [
+            'log.error(text, err with extra keys)',
+            (log) =>
+                log.error(
+                    'A failed',
+                    Object.assign(new Error(secret), { detail: secret, code: 'E_X' }),
+                ),
+        ],
+        ['log.error(err)', (log) => log.error(new Error(secret))],
+        ['log.log(level, err)', (log) => log.log('error', new Error(secret))],
+        [
+            'log.error(text, { error: err })',
+            (log) => log.error('A failed', { error: new Error(secret) }),
+        ],
+    ];
+
+    it.each(cases)('%s writes no message text and keeps error.name', async (_label, write) => {
+        const text = await capture(production, write);
+
+        expectNoSentinels(text, ['SENTINEL_ERR_x20', 'secretpw']);
+        expect(text).not.toMatch(/\n\s+at /);
+        if (production) {
+            const entry = JSON.parse(text.trim()) as Record<string, unknown>;
+            expect(entry).toMatchObject({ level: 'error', error: { name: 'Error' } });
+            expect(typeof entry.message).toBe('string');
+        } else {
+            expect(text).toContain('"name":"Error"');
+        }
+    });
+
+    it('keeps the caller text of log.error(text, err)', async () => {
+        const text = await capture(production, (log) => log.error('A failed', new Error(secret)));
+
+        expect(text).toContain('A failed');
+        expect(text).not.toContain('A failed SENTINEL');
+    });
+});
+
 describe('production output', () => {
     it('is one JSON object per line with level, message and timestamp', async () => {
         const text = await formatted(true);
