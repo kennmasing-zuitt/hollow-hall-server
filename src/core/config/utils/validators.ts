@@ -18,3 +18,8 @@ export const secret = makeValidator<string>((input) => {
     if (input.length < 32) throw new EnvError('must be at least 32 characters');
     return input;
 });
+
+export const nonEmptyStr = makeValidator<string>((input) => {
+    if (input.trim() === '') throw new EnvError('must not be empty');
+    return input;
+});
