@@ -5,6 +5,15 @@ export type EventStatus = (typeof EVENT_STATUSES)[number];
 export type Visibility = (typeof VISIBILITIES)[number];
 export type TierType = (typeof TIER_TYPES)[number];
 
-// An event as the repositories return it (lean: a plain object, no Mongoose document)
-export type EventRecord = Require_id<InferSchemaType<typeof EventSchema>>;
+type StoredEvent = Require_id<InferSchemaType<typeof EventSchema>>;
+
+// An event as the repositories return it (lean: a plain object, no Mongoose document).
+// A draft can lack `startsAt` and `venue` (and have an empty `title`): the model requires them
+// for every other status, so the type says they are there. Only the admin code reads drafts and
+// it checks them (see adminEvent.dto.ts); public reads never return a draft.
+export type EventRecord = Omit<StoredEvent, 'startsAt' | 'venue' | 'title'> & {
+    title: string;
+    startsAt: Date;
+    venue: NonNullable<StoredEvent['venue']>;
+};
 export type TierRecord = EventRecord['tiers'][number];

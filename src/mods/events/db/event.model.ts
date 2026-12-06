@@ -1,12 +1,17 @@
 import { model, Schema } from 'mongoose';
 
 // ERD v7 `events`. The venue is one embedded object, never a `venues` collection. Prices are whole
-// centavos. Rules that depend on publishing (a title, a tier, a start time) belong to the admin
-// routes (EBS-59); here the model only refuses shapes the API could never serve.
+// centavos. A draft may be blank (the admin fills it in step by step); title, start time and venue
+// are required once the status is not `draft` (EBS-59). Publish readiness (tier count, future
+// start) stays with the admin service.
 
 export const EVENT_STATUSES = ['draft', 'on_sale', 'cancelled'] as const;
 export const VISIBILITIES = ['public', 'unlisted'] as const;
 export const TIER_TYPES = ['ga', 'vip', 'enquire'] as const;
+
+// TODO(EBS-59): the ERD says "fixed list" without values. These come from the client Home chips
+// ("Free" left out: there are no free events). Kenneth confirms.
+export const EVENT_CATEGORIES = ['P-Pop', 'OPM', 'Bands', 'Comedy', 'Festivals'] as const;
 
 export const MAX_TIERS = 5;
 export const MAX_QUANTITY = 100_000;
@@ -14,13 +19,14 @@ export const MAX_QUANTITY = 100_000;
 const isWholeCentavos = (value: unknown): value is number =>
     typeof value === 'number' && Number.isSafeInteger(value);
 
+// Label and city are checked in EventSchema's pre-validate: they are required only after a draft.
 const VenueSchema = new Schema(
     {
-        label: { type: String, trim: true, required: true, minlength: 1, maxlength: 120 },
+        label: { type: String, trim: true, maxlength: 120 },
         name: { type: String, trim: true, maxlength: 120 },
         address: { type: String, trim: true, maxlength: 200 },
         detail: { type: String, trim: true, maxlength: 200 },
-        city: { type: String, trim: true, required: true, minlength: 1, maxlength: 60 },
+        city: { type: String, trim: true, maxlength: 60 },
     },
     { _id: false },
 );
@@ -57,6 +63,9 @@ const TierSchema = new Schema(
 );
 
 TierSchema.pre('validate', function () {
+    if (this.salesStartAt && this.salesEndAt && this.salesEndAt <= this.salesStartAt) {
+        this.invalidate('salesEndAt', 'Sales must end after they start.');
+    }
     if (this.type === 'enquire') {
         // An enquiry tier has no price and no stock
         if (this.priceCentavos != null)
@@ -70,6 +79,9 @@ TierSchema.pre('validate', function () {
     if (!isWholeCentavos(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
         this.invalidate('quantity', `Quantity must be a whole number from 1 to ${MAX_QUANTITY}.`);
         return;
+    }
+    if (typeof this.sold === 'number' && quantity < this.sold) {
+        this.invalidate('quantity', 'Quantity cannot be below the tickets sold.');
     }
     if (!isWholeCentavos(remaining) || remaining < 0 || remaining > quantity) {
         this.invalidate('remaining', 'Remaining must be a whole number from 0 to the quantity.');
@@ -104,21 +116,37 @@ const shortList = (max: number, length: number) => ({
     },
 });
 
+// Everything but a draft must be complete.
+function isPublished(this: { status?: string }): boolean {
+    return this.status !== 'draft';
+}
+
 export const EventSchema = new Schema(
     {
-        title: { type: String, trim: true, required: true, minlength: 1, maxlength: 120 },
+        title: { type: String, trim: true, default: '', required: isPublished, maxlength: 120 },
         acts: shortList(12, 60),
         headliner: { type: String, trim: true, maxlength: 80 },
         presentedBy: { type: String, trim: true, maxlength: 120 },
         description: { type: String, trim: true, maxlength: 200 },
-        startsAt: { type: Date, required: true },
+        startsAt: { type: Date, required: isPublished },
         // Public `doorsAt`
         gatesAt: { type: Date },
         doorsLabel: { type: String, trim: true, maxlength: 40 },
         organiser: { type: String, trim: true, maxlength: 120 },
         organiserName: { type: String, trim: true, maxlength: 80 },
-        venue: { type: VenueSchema, required: true },
-        category: { type: String, trim: true, maxlength: 60 },
+        venue: { type: VenueSchema, required: isPublished },
+        category: {
+            type: String,
+            trim: true,
+            maxlength: 60,
+            // A validator, not `enum`: the stored type stays `string` (older events may hold
+            // another value, and the public filters read it as text).
+            validate: {
+                validator: (value: string) =>
+                    (EVENT_CATEGORIES as readonly string[]).includes(value),
+                message: `Choose one of: ${EVENT_CATEGORIES.join(', ')}.`,
+            },
+        },
         admission: { type: String, trim: true, maxlength: 120 },
         status: { type: String, enum: EVENT_STATUSES, default: 'draft' },
         visibility: { type: String, enum: VISIBILITIES, default: 'public' },
@@ -182,6 +210,19 @@ export const EventSchema = new Schema(
 EventSchema.pre('validate', function () {
     if (this.gatesAt && this.startsAt && this.gatesAt.getTime() >= this.startsAt.getTime()) {
         this.invalidate('gatesAt', 'Gates must open before the event starts.');
+    }
+    if (this.status !== 'draft') {
+        if (!this.venue?.label) this.invalidate('venue.label', 'Enter the venue.');
+        if (!this.venue?.city) this.invalidate('venue.city', 'Enter the city.');
+    }
+    for (const [index, tier] of this.tiers.entries()) {
+        if (
+            tier.salesEndAt &&
+            this.startsAt &&
+            tier.salesEndAt.getTime() > this.startsAt.getTime()
+        ) {
+            this.invalidate(`tiers.${index}.salesEndAt`, 'Sales must end before the event starts.');
+        }
     }
 });
 
