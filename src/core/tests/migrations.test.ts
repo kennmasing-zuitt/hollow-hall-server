@@ -22,6 +22,7 @@ const MIGRATION_FILES = [
     '0003-users-collection.js',
     '0004-password-resets-user-index.js',
     '0005-events-indexes.js',
+    '0006-holds-bookings-indexes.js',
 ];
 
 const connections: mongoose.Connection[] = [];
@@ -140,6 +141,49 @@ describe('migrate up', () => {
         await bookings.insertOne({ ref: 'HHB-261206-0014' });
     });
 
+    it('rejects a second hold with the same (user, idempotency key), and allows holds without a key (EBS-60)', async () => {
+        const holds = db.collection('holds');
+        const userId = new mongoose.Types.ObjectId();
+        await holds.insertOne({ userId, idempotencyKey: 'key-1' });
+
+        await expect(holds.insertOne({ userId, idempotencyKey: 'key-1' })).rejects.toMatchObject({
+            code: 11000,
+        });
+        // Another user may use the same key, and holds without a key never collide
+        await holds.insertOne({ userId: new mongoose.Types.ObjectId(), idempotencyKey: 'key-1' });
+        await holds.insertOne({ userId });
+        await holds.insertOne({ userId });
+    });
+
+    it('gives bookings and payments no TTL index: they are never deleted (EBS-60)', async () => {
+        for (const collection of ['bookings', 'payments']) {
+            const indexes = await db.collection(collection).listIndexes().toArray();
+            expect(indexes.filter((index) => 'expireAfterSeconds' in index)).toEqual([]);
+        }
+    });
+
+    it('uses the user + createdAt index for "my bookings" (EBS-60)', async () => {
+        const bookings = db.collection('bookings');
+        const userId = new mongoose.Types.ObjectId();
+        await bookings.insertMany(
+            Array.from({ length: 20 }, (_, i) => ({
+                ref: `HHB-261206-1${String(i).padStart(3, '0')}`,
+                userId: i % 2 ? userId : new mongoose.Types.ObjectId(),
+                createdAt: new Date(Date.now() - i * 60_000),
+            })),
+        );
+
+        const plan = await bookings
+            .find({ userId })
+            .sort({ createdAt: -1 })
+            .explain('queryPlanner');
+
+        const text = JSON.stringify(plan.queryPlanner.winningPlan);
+        expect(text).toContain('userId_1_createdAt_-1');
+        expect(text).not.toContain('COLLSCAN');
+        expect(text).not.toContain('"stage":"SORT"');
+    });
+
     it('lets exactly one of two competing processing payments win (rule 6)', async () => {
         const payments = db.collection('payments');
         const holdId = new mongoose.Types.ObjectId();
@@ -194,6 +238,7 @@ describe('migrate down', () => {
         expect(await indexProblems(db)).toEqual([]);
 
         // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0006-holds-bookings-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0005-events-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0004-password-resets-user-index.js']);
         expect(await migrateDown(downUri)).toEqual(['0003-users-collection.js']);
@@ -203,6 +248,28 @@ describe('migrate down', () => {
         expect((await indexProblems(db)).length).toBe(REQUIRED_INDEXES.length);
         expect(await db.collection('changelog').countDocuments()).toBe(0);
         expect(await pendingMigrations(db)).toEqual(MIGRATION_FILES);
+    });
+});
+
+describe('migration 0006', () => {
+    it('runs down and up again without error (EBS-60)', async () => {
+        const uri = uriFor('mig6');
+        const db = await open(uri);
+        await migrateUp(uri);
+
+        expect(await migrateDown(uri)).toEqual(['0006-holds-bookings-indexes.js']);
+        const problems = await indexProblems(db);
+        expect(problems).toHaveLength(5);
+        expect(problems.every((p) => p.startsWith('missing index'))).toBe(true);
+        // Down again on a database where the indexes are already gone is not an error
+        await db.collection('changelog').insertOne({
+            fileName: '0006-holds-bookings-indexes.js',
+            appliedAt: new Date(),
+        });
+        expect(await migrateDown(uri)).toEqual(['0006-holds-bookings-indexes.js']);
+
+        expect(await migrateUp(uri)).toEqual(['0006-holds-bookings-indexes.js']);
+        expect(await indexProblems(db)).toEqual([]);
     });
 });
 
