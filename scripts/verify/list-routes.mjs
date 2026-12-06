@@ -2,6 +2,7 @@
 // ["GET /health", "POST /api/v1/auth/register", ...]. map-check runs it with `node --import tsx`,
 // so it reads the source, not dist/.
 import { createApp } from '../../src/core/loaders/app.ts';
+import { resolveMounts } from '../../src/core/loaders/mountRoutes.ts';
 import { mods } from '../../src/mods/index.ts';
 
 const routes = [];
@@ -16,11 +17,9 @@ const add = (prefix, router) => {
 };
 
 add('', createApp().router);
-// The same prefix that src/core/loaders/app.ts gives each module router
-for (const mod of mods) {
-    for (const [version, router] of Object.entries(mod.routers)) {
-        add(`/api/${version}${mod.basePath}`, router);
-    }
+// The same mounts that src/core/loaders/app.ts uses, including the /api/v2 fallback to v1
+for (const { path, router } of resolveMounts(mods)) {
+    add(path, router);
 }
 process.stdout.write(JSON.stringify(routes) + '\n');
 process.exit(0);

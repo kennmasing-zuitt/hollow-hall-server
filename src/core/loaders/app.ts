@@ -10,9 +10,15 @@ import { env } from '../config/env.js';
 import { apiLimiter } from '../middleware/rateLimit.js';
 import { requestId } from '../middleware/requestId.js';
 import { requestLogger } from '../middleware/requestLogger.js';
+import { unsupportedVersion } from '../middleware/unsupportedVersion.js';
+import { API_BASE } from '../config/api.js';
+import { resolveMounts, validateModules } from './mountRoutes.js';
 
 // Tests pass `mods` to mount extra modules (for example the example template).
 export function createApp({ mods = productMods }: { mods?: AppModule[] } = {}): express.Express {
+    // Fails at start-up, before anything is mounted
+    validateModules(mods);
+
     const app = express();
     app.disable('x-powered-by');
     if (env.TRUST_PROXY > 0) {
@@ -29,14 +35,13 @@ export function createApp({ mods = productMods }: { mods?: AppModule[] } = {}): 
         res.json({ status: 'ok' });
     });
 
-    app.use('/api', apiLimiter);
+    app.use(API_BASE, apiLimiter);
 
-    // REST routes from each module
-    for (const mod of mods) {
-        for (const [version, router] of Object.entries(mod.routers)) {
-            app.use(`/api/${version}${mod.basePath}`, router);
-        }
+    // REST routes from each module; a module without a v2 router is served by its v1 router
+    for (const { path, router } of resolveMounts(mods)) {
+        app.use(path, router);
     }
+    app.use(`${API_BASE}/:version`, unsupportedVersion);
 
     app.use(notFound);
     app.use(errorHandler);

@@ -4,9 +4,10 @@ One file per API feature: what it is, how a client reaches it, how to drive it w
 
 Routes are `METHOD path` as the product app mounts them (map-check reads them from the source). The `_example` template is not mounted; its tests mount it themselves.
 
-| Route                        | Feature                          | Tickets |
-| ---------------------------- | -------------------------------- | ------- |
-| `GET /health`                | [Health check](health.md)        | EBS-52  |
-| `POST /api/v1/auth/register` | [Registration](auth-register.md) | EBS-52  |
+| Route                        | Feature                             | Tickets |
+| ---------------------------- | ----------------------------------- | ------- |
+| `GET /health`                | [Health check](health.md)           | EBS-52  |
+| `POST /api/v1/auth/register` | [Registration](auth-register.md)    | EBS-52  |
+| `POST /api/v2/auth/register` | [API versioning](api-versioning.md) | EBS-50  |
 
-Removed in EBS-52: `GET /api/v1/users` and the `_example` routes. `flow smoke` checks that both give 404. Error shapes shared by every route are in [Errors](errors.md).
+Removed in EBS-52: `GET /api/v1/users` and the `_example` routes. `flow smoke` checks that both give 404. Error shapes shared by every route are in [Errors](errors.md). How `/api/v1` and `/api/v2` are mounted is in [API versioning](api-versioning.md): every `/api/v1` route has a `/api/v2` twin until a module gets its own v2 router, and map-check lists both.
