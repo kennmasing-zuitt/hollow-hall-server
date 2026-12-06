@@ -4,6 +4,7 @@ import { findByEmail } from './findByEmail.js';
 import { findCredentialsByEmail } from './findCredentialsByEmail.js';
 import { findById } from './findById.js';
 import { fullName } from './fullName.js';
+import { setPasswordHash } from './setPasswordHash.js';
 import { setRole } from './setRole.js';
 
 export const usersService = {
@@ -13,5 +14,6 @@ export const usersService = {
     findCredentialsByEmail,
     findById,
     fullName,
+    setPasswordHash,
     setRole,
 };

@@ -3,6 +3,7 @@ import { existsByEmail } from './existsByEmail.js';
 import { findByEmail } from './findByEmail.js';
 import { findCredentialsByEmail } from './findCredentialsByEmail.js';
 import { findById } from './findById.js';
+import { setPasswordHash } from './setPasswordHash.js';
 import { setRole } from './setRole.js';
 
 export const usersRepository = {
@@ -11,5 +12,6 @@ export const usersRepository = {
     findByEmail,
     findCredentialsByEmail,
     findById,
+    setPasswordHash,
     setRole,
 };

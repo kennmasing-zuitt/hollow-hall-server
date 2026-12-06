@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../config/env.js';
 
@@ -37,4 +38,32 @@ export const createLookupLimiter = (limit: number = env.LOOKUP_RATE_LIMIT_MAX) =
         standardHeaders: 'draft-8',
         legacyHeaders: false,
         message: tooMany,
+    });
+
+const HOUR_MS = 60 * 60_000;
+
+// Forgot-password, per IP: counts every request, whatever the email (ticket: 10 per IP per hour).
+export const createForgotPasswordIpLimiter = (limit: number = env.FORGOT_PASSWORD_IP_LIMIT) =>
+    rateLimit({
+        windowMs: HOUR_MS,
+        limit,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: tooMany,
+    });
+
+// Forgot-password, per email (3 per hour). It runs after `validate`, so the email is already
+// trimmed and lowercased, and it counts known and unknown addresses alike: the 429 cannot tell
+// them apart. The key is a hash, so the store holds no address.
+export const createForgotPasswordEmailLimiter = (limit: number = env.FORGOT_PASSWORD_EMAIL_LIMIT) =>
+    rateLimit({
+        windowMs: HOUR_MS,
+        limit,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: tooMany,
+        keyGenerator: (req) => {
+            const { email } = req.validatedData as { email: string };
+            return createHash('sha256').update(email).digest('hex');
+        },
     });

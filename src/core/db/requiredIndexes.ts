@@ -47,6 +47,8 @@ export const REQUIRED_INDEXES: readonly RequiredIndex[] = [
 
     { collection: 'passwordResets', name: 'tokenHash_1', key: { tokenHash: 1 }, unique: true },
     { collection: 'passwordResets', name: 'expiresAt_1', key: { expiresAt: 1 }, ttlSeconds: 0 },
+    // EBS-73, migration 0004: "delete the user's other open links" is an index lookup.
+    { collection: 'passwordResets', name: 'userId_1', key: { userId: 1 } },
 
     // Sessions (EBS-56, migration 0002). connect-mongo writes `expires`; the TTL deletes expired
     // sessions, and the API ignores an expired one before the TTL runs.
