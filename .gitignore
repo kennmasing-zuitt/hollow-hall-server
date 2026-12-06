@@ -17,6 +17,9 @@ coverage
 # verify-hh instance state and evidence
 .verify
 
+# Local profile photo storage (EBS-57)
+var
+
 # Environment files
 .env
 .env.*

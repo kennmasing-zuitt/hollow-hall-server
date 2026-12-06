@@ -14,3 +14,10 @@ export type UserDocument = InstanceType<typeof UserModel>;
 
 // Input for the repository; the password is already hashed by the auth service
 export type CreateUserData = Pick<StoredUser, 'firstName' | 'lastName' | 'email' | 'passwordHash'>;
+
+// A profile update: names always, mobile and city only when sent. `null` clears the field,
+// `undefined` leaves it as it is.
+export type UpdateProfileData = Pick<StoredUser, 'firstName' | 'lastName'> & {
+    mobile?: StoredUser['mobile'] | null;
+    city?: NonNullable<StoredUser['address']>['city'] | null;
+};

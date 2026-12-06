@@ -38,17 +38,18 @@ npm run verify -- api POST /api/v1/auth/register '{"firstName":"A","lastName":"B
 npm run verify -- api GET /api/v1/auth/csrf --fresh --expect 200   # a new cookie jar; the token is shown by length only
 npm run verify -- sign-in-as a@example.com [--admin]            # a user and a session in the verify database, the signed cookie in the jar
 npm run verify -- api GET /api/v1/auth/me --expect 200          # signed in as that user
-npm run verify -- flow --list                                  # smoke, session, signin, reset, logging
+npm run verify -- flow --list                                  # smoke, session, signin, reset, profile, logging
 npm run verify -- flow session                                 # csrf, me 401, CSRF on writes, foreign origin, sign-in-as, sign-out, v2 twins
 npm run verify -- flow signin                                  # register, sign out, sign in (fixation, CSRF renewal), 401 x2, 422, 403 x2, v2 twin
 npm run verify -- flow reset                                   # forgot-password 200 x2 (known, unknown), reset 200/400/410/422/403, both browsers signed out, v2 twins
+npm run verify -- flow profile                                 # own profile read/update (names, mobile, city, overposting, CSRF, 401), photo 200/422/400 and file checks, v2 twins
 npm run verify -- flow smoke                                   # health, lookup, register 201/409/422, removed routes 404
 npm run verify -- flow logging                                 # sentinel secrets in URL, headers and body, then reads the server log: none leaked
 npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
 ```
 
 - `api <METHOD> <path> [json]`: the body is one JSON argument in single quotes. `--expect <status>` makes the command fail (exit 1) on another status.
-- `api` keeps a cookie jar per name in `.verify/jar-<name>.json` (`--jar <name>`, `--fresh` starts it over). A write first asks `GET /api/v1/auth/csrf` and sends the token as `X-CSRF-Token`. `--csrf none` sends none, `--csrf stale` sends a token that is not the session's, `--csrf <value>` sends that value. `--origin <url>` sets the Origin header. The CSRF token and the cookie value are never printed or saved to the evidence (length and cookie flags only).
+- `api` keeps a cookie jar per name in `.verify/jar-<name>.json` (`--jar <name>`, `--fresh` starts it over). A write first asks `GET /api/v1/auth/csrf` and sends the token as `X-CSRF-Token`. `--csrf none` sends none, `--csrf stale` sends a token that is not the session's, `--csrf <value>` sends that value. `--origin <url>` sets the Origin header. `--file <field>=<path>[;type=<mime>]` sends a multipart body with that file (path relative to the repo root; fixtures in `scripts/verify/fixtures/`); the evidence keeps the file name, type and size, never the bytes. The CSRF token and the cookie value are never printed or saved to the evidence (length and cookie flags only).
 - The server believes `X-Forwarded-Proto: https` (TRUST_PROXY=1), so the Secure cookie is set over local http: `api` sends it on every call.
 - `sign-in-as <email> [--admin]`: the real route is `POST /api/v1/auth/sign-in` (EBS-51, `flow signin`); this shortcut stays for a user with a role and no password. It writes the user and the session document straight into the verify database and signs the cookie with the verify-only `SESSION_SECRET`.
 - A flow runs every step, even after a failure.

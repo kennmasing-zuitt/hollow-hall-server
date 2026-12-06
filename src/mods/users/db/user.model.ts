@@ -22,7 +22,7 @@ export const UserSchema = new Schema(
             city: { type: String, trim: true, maxlength: 60 },
         },
         role: { type: String, required: true, enum: USER_ROLES, default: 'customer' },
-        photoUrl: { type: String }, // unused until the profile photo ticket (EBS-57)
+        photoUrl: { type: String }, // the storage key of the profile photo (EBS-57), never a URL or path
     },
     {
         collection: 'users',

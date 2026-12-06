@@ -55,6 +55,9 @@ export const env = cleanEnv(
         // chosen SMTP relay) before real mail leaves this address.
         EMAIL_FROM: email({ default: 'no-reply@hollowhall.masings.com' }),
         SMTP_TIMEOUT_MS: num({ default: 10_000 }),
+        // Profile photos (EBS-57): the folder of the local-disk photo storage, relative to the
+        // working directory or absolute. TODO(EBS-57): cloud storage replaces the local folder.
+        PHOTO_DIR: nonEmptyStr({ default: 'var/photos' }),
     },
     { reporter: namesOnlyReporter },
 );
