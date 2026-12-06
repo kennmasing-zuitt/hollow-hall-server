@@ -28,20 +28,27 @@ Run it first whenever anything looks off:
 npm run verify -- doctor
 ```
 
-It checks: both process groups alive, the server and Chrome answer, the build matches the current files (any edit after `up` makes it fail with "run `down` then `up`"), `dist/` is still the verify build (a later `npm run build` makes it fail), `GET /health` says ok, MongoDB is the primary of replica set `rs0`, no migration is pending and every required index is present (the checks the API makes at start-up), the auth module is mounted, and the removed routes (`/api/v1/users`, `/api/v1/example`) give 404.
+It checks: both process groups alive, the server and Chrome answer, the build matches the current files (any edit after `up` makes it fail with "run `down` then `up`"), `dist/` is still the verify build (a later `npm run build` makes it fail), `GET /health` says ok, MongoDB is the primary of replica set `rs0`, no migration is pending and every required index is present (the checks the API makes at start-up), the auth module is mounted, sessions answer (`me` 401 signed out, a write without a CSRF token 403), and the removed routes (`/api/v1/users`, `/api/v1/example`) give 404.
 
 ## Drive
 
 ```bash
 npm run verify -- api GET /health                              # status and JSON body
 npm run verify -- api POST /api/v1/auth/register '{"name":"A","email":"a@example.com","password":"Password123!"}' --expect 201
-npm run verify -- flow --list                                  # smoke, logging
+npm run verify -- api GET /api/v1/auth/csrf --fresh --expect 200   # a new cookie jar; the token is shown by length only
+npm run verify -- sign-in-as a@example.com [--admin]            # a user and a session in the verify database, the signed cookie in the jar
+npm run verify -- api GET /api/v1/auth/me --expect 200          # signed in as that user
+npm run verify -- flow --list                                  # smoke, session, logging
+npm run verify -- flow session                                 # csrf, me 401, CSRF on writes, foreign origin, sign-in-as, sign-out, v2 twins
 npm run verify -- flow smoke                                   # health, register 201/409/422, removed routes 404
 npm run verify -- flow logging                                 # sentinel secrets in URL, headers and body, then reads the server log: none leaked
 npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
 ```
 
 - `api <METHOD> <path> [json]`: the body is one JSON argument in single quotes. `--expect <status>` makes the command fail (exit 1) on another status.
+- `api` keeps a cookie jar per name in `.verify/jar-<name>.json` (`--jar <name>`, `--fresh` starts it over). A write first asks `GET /api/v1/auth/csrf` and sends the token as `X-CSRF-Token`. `--csrf none` sends none, `--csrf stale` sends a token that is not the session's, `--csrf <value>` sends that value. `--origin <url>` sets the Origin header. The CSRF token and the cookie value are never printed or saved to the evidence (length and cookie flags only).
+- The server believes `X-Forwarded-Proto: https` (TRUST_PROXY=1), so the Secure cookie is set over local http: `api` sends it on every call.
+- `sign-in-as <email> [--admin]`: there is no sign-in route yet (EBS-51, EBS-55). It writes the user and the session document straight into the verify database and signs the cookie with the verify-only `SESSION_SECRET`. Remove it when sign-in lands.
 - A flow runs every step, even after a failure.
 - Flows live in `FLOWS` in `scripts/verify/project.mjs`. Each step names the route it covers; map-check uses that. Add a flow or a step there when a card adds a route; don't paste long `api` sequences into PRs.
 

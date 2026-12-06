@@ -1,6 +1,7 @@
 import { bool, cleanEnv, email, num, port, str } from 'envalid';
 import { namesOnlyReporter } from './utils/reporter.js';
-import { commaList, mongoUri, nonEmptyStr, secret } from './utils/validators.js';
+import { DEV_SESSION_SECRET } from './session.constants.js';
+import { commaList, mongoUri, nonEmptyStr, optionalSecret, secret } from './utils/validators.js';
 
 export const env = cleanEnv(
     process.env,
@@ -18,15 +19,20 @@ export const env = cleanEnv(
         MONGO_URI: mongoUri({
             devDefault: 'mongodb://localhost:27017/hollow-hall?replicaSet=rs0',
         }),
-        JWT_SECRET: secret({
-            devDefault: 'dev-only-secret-change-me-0123456789abcdef',
-        }),
-        JWT_EXPIRES_IN: str({ default: '1h' }),
+        // Cookie sessions (EBS-56). SESSION_SECRET signs the `hh.sid` cookie. During a rotation set
+        // the old value in SESSION_SECRET_PREVIOUS: it only verifies cookies, it never signs.
+        SESSION_SECRET: secret({ devDefault: DEV_SESSION_SECRET }),
+        SESSION_SECRET_PREVIOUS: optionalSecret({ default: '' }),
+        // express-session sends a Secure cookie only when the request is https (req.secure). Local
+        // development over plain http has none, so it defaults to false there (NODE_ENV
+        // development or test). Production defaults to true and start-up refuses false.
+        SESSION_COOKIE_SECURE: bool({ default: true, devDefault: false }),
         BCRYPT_SALT_ROUNDS: num({ default: 10 }),
         CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
         AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
         API_RATE_LIMIT_MAX: num({ default: 300, devDefault: 1000 }),
-        TRUST_PROXY: num({ default: 0 }),
+        // Number of proxies in front of the API (a hop count, never `true`)
+        TRUST_PROXY: num({ default: 1 }),
         // Email (EBS-72). Plain SMTP; changing provider means changing SMTP_* only. In development,
         // test and verify the defaults point at a local mail catcher (Mailpit style, port 1025).
         EMAIL_TRANSPORT: str({ choices: ['smtp'], default: 'smtp' }),

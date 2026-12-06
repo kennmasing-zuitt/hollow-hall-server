@@ -1,13 +1,18 @@
-import { describe, it, expect } from 'vitest';
-import request from 'supertest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { createApp } from '../../../core/loaders/app.js';
 import { authModule } from '../../auth/index.js';
 import { exampleModule } from '../index.js';
 import { EXAMPLE_URLS } from '../rest/v1/paths.js';
+import { bootstrappedClient, type SessionClient } from '../../../tests/sessionClient.js';
 
 // The example module is a template: it is mounted here only, never in the product app.
 const app = createApp({ mods: [authModule, exampleModule] });
-const api = () => request(app);
+// One browser: the writes need its session cookie and CSRF token
+let client: SessionClient;
+beforeEach(async () => {
+    client = await bootstrappedClient(app);
+});
+const api = (): SessionClient => client;
 
 const MISSING_ID = '64b7f0c2a1b2c3d4e5f60718';
 

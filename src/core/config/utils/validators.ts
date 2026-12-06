@@ -19,6 +19,13 @@ export const secret = makeValidator<string>((input) => {
     return input;
 });
 
+// Empty means "not set"; a value must be a real secret.
+export const optionalSecret = makeValidator<string>((input) => {
+    if (input !== '' && input.length < 32)
+        throw new EnvError('must be empty or at least 32 characters');
+    return input;
+});
+
 export const nonEmptyStr = makeValidator<string>((input) => {
     if (input.trim() === '') throw new EnvError('must not be empty');
     return input;

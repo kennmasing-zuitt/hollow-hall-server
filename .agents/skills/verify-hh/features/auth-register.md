@@ -14,7 +14,7 @@ Routes: `POST /api/v1/auth/register`
 
 ## How to get to it (user POV)
 
-- The client sign-up form sends the body as JSON. No sign-in.
+- The client sign-up form sends the body as JSON with the `X-CSRF-Token` header (from `GET /auth/csrf`, see [Cookie session and CSRF](auth-session.md)). No sign-in. Without a valid token the answer is 403 before the input is checked. TODO(EBS-55, EBS-51): register starts a session (`startUserSession`).
 
 ## Driving it with verify-hh
 
@@ -22,6 +22,7 @@ Routes: `POST /api/v1/auth/register`
 npm run verify -- api POST /api/v1/auth/register '{"name":"V User","email":"v1@example.com","password":"Password123!"}' --expect 201
 npm run verify -- api POST /api/v1/auth/register '{"name":"V User","email":"v1@example.com","password":"Password123!"}' --expect 409
 npm run verify -- api POST /api/v1/auth/register '{"name":"V","email":"bad","password":"x"}' --expect 422
+# `api` fetches the CSRF token itself for a write (use --csrf none to see the 403)
 npm run verify -- flow smoke          # steps "register", "register same email: 409", "register bad email and short password: 422"
 ```
 

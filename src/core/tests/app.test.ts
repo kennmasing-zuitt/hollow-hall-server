@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { Router } from 'express';
+import { bootstrappedClient } from '../../tests/sessionClient.js';
 import { createApp } from '../loaders/app.js';
 import { AUTH_URLS } from '../../mods/auth/rest/v1/paths.js';
 import type { AppModule } from '../../shared/shared.types.js';
@@ -23,7 +24,8 @@ describe('product app', () => {
     });
 
     it('does not mount the example template: POST /api/v1/example is 404', async () => {
-        const res = await api().post('/api/v1/example').send({ firstName: 'A', lastName: 'B' });
+        const client = await bootstrappedClient(createApp());
+        const res = await client.post('/api/v1/example').send({ firstName: 'A', lastName: 'B' });
 
         expect(res.status).toBe(404);
         expect(res.body).toEqual({ message: 'Not found.' });

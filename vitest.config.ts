@@ -17,6 +17,8 @@ const baseUri =
 const testEnv = {
     ...fileEnv,
     NODE_ENV: 'test',
+    // Tests check the production cookie (Secure), whatever the development default is
+    SESSION_COOKIE_SECURE: 'true',
     MONGO_URI: withDatabase(baseUri, uniqueTestDbName()),
 };
 

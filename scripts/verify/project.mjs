@@ -2,7 +2,7 @@
 // The shared core (cli.mjs, core.mjs) runs one instance per checkout. This file says how to
 // build and serve the API, what the doctor checks, how to call the API, the flows, and map-check.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,10 +14,14 @@ import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp }
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILL = join('.agents', 'skills', 'verify-hh');
 // The API process gets these values; a shell MONGO_URI or .env never reaches it.
+// Signs the hh.sid cookie of the verify server only. `sign-in-as` signs its cookies with it.
+const VERIFY_SESSION_SECRET = 'verify-hh-only-session-secret-0123456789abcdef0123';
 const SERVER_ENV = {
     NODE_ENV: 'test', // not development: no mongoose debug output
     LOG_LEVEL: 'info',
-    JWT_SECRET: 'verify-hh-only-secret-0123456789abcdef0123',
+    SESSION_SECRET: VERIFY_SESSION_SECRET,
+    SESSION_COOKIE_SECURE: 'true', // verify checks the production cookie, sent as if over https
+    TRUST_PROXY: '1', // the Secure session cookie is set when the request says it came over https
     CORS_ORIGINS: 'http://localhost:5173',
     API_RATE_LIMIT_MAX: '10000',
     AUTH_RATE_LIMIT_MAX: '10000',
@@ -108,6 +112,9 @@ async function call(origin, method, path, body, headers = {}) {
         method,
         headers: {
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            // The verify server runs on plain http behind no proxy. TRUST_PROXY=1 makes it believe
+            // this header, so it sets the Secure session cookie (as it does behind the real proxy).
+            'X-Forwarded-Proto': 'https',
             ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -120,6 +127,151 @@ async function call(origin, method, path, body, headers = {}) {
         // not JSON: keep the text
     }
     return { status: res.status, body: json ?? (text || null), headers: res.headers };
+}
+
+// One browser: the hh.sid cookie and the CSRF token. `file` keeps it between `api` commands.
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const CSRF_PATH = '/api/v1/auth/csrf';
+const isClearedCookie = (line) => /^[^=]+=;/.test(line) || /Expires=Thu, 01 Jan 1970/i.test(line);
+
+class Browser {
+    constructor(origin, file = null) {
+        this.origin = origin;
+        this.file = file;
+        const saved = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+        this.cookie = saved.cookie ?? null; // 'hh.sid=<signed value>'
+        this.token = saved.token ?? null;
+    }
+
+    save() {
+        if (!this.file) return;
+        writeFileSync(this.file, JSON.stringify({ cookie: this.cookie, token: this.token }) + '\n');
+    }
+
+    copy() {
+        const other = new Browser(this.origin);
+        other.cookie = this.cookie;
+        other.token = this.token;
+        return other;
+    }
+
+    remember(res) {
+        for (const line of res.headers.getSetCookie()) {
+            const [pair] = line.split(';');
+            if (!pair.startsWith('hh.sid=')) continue;
+            this.cookie = isClearedCookie(line) ? null : pair;
+        }
+        this.save();
+    }
+
+    // The session id inside the signed cookie (`s:<sid>.<signature>`)
+    get sid() {
+        if (!this.cookie) return null;
+        const value = decodeURIComponent(this.cookie.slice('hh.sid='.length));
+        return value.startsWith('s:') ? value.slice(2, value.lastIndexOf('.')) : null;
+    }
+
+    // csrf: 'auto' (default) asks GET /auth/csrf first for a write and sends that token,
+    // 'none' sends no token, 'stale' sends a token that is not this session's, anything
+    // else is sent as it is.
+    async request(method, path, body, { headers = {}, csrf = 'auto', origin } = {}) {
+        const send = { ...headers };
+        if (origin) send.Origin = origin;
+        const extraCookie = send.Cookie;
+        if (!SAFE_METHODS.has(method)) {
+            if (csrf === 'auto') {
+                const boot = await this.request('GET', CSRF_PATH);
+                this.token = boot.body?.token ?? this.token;
+                send['X-CSRF-Token'] = this.token;
+            } else if (csrf === 'stale') {
+                send['X-CSRF-Token'] = randomBytes(32).toString('base64url');
+            } else if (csrf !== 'none') {
+                send['X-CSRF-Token'] = csrf;
+            }
+        }
+        if (this.cookie) send.Cookie = extraCookie ? `${this.cookie}; ${extraCookie}` : this.cookie;
+        const res = await call(this.origin, method, path, body, send);
+        this.remember(res);
+        return res;
+    }
+}
+
+// What a reader of the evidence may see: the shape of Set-Cookie (flags), never its value, and
+// the CSRF token's length instead of the token.
+function redactedResponse(res) {
+    const cookies = res.headers
+        .getSetCookie()
+        .map((line) => line.replace(/^([^=]+)=[^;]*/, '$1=[value]'));
+    let body = res.body;
+    if (typeof body?.token === 'string') body = { ...body, token: `[${body.token.length} chars]` };
+    return { body, ...(cookies.length ? { setCookie: cookies } : {}) };
+}
+
+// Opens a connection to the verify database for `sign-in-as` and the flows.
+async function withVerifyDb(fn) {
+    const { mongoUri } = readServer(ROOT);
+    const conn = await mongoose
+        .createConnection(mongoUri, { serverSelectionTimeoutMS: 3000 })
+        .asPromise();
+    try {
+        return await fn(conn.db);
+    } finally {
+        await conn.close();
+    }
+}
+
+// There is no sign-in route yet (EBS-51, EBS-55), so this puts a user and a session document
+// into the verify database and gives `browser` the cookie, signed with the verify-only secret
+// the way express-session signs it. The session is shaped as connect-mongo stores it
+// (stringify: false). TODO(EBS-55): the users model still writes to the collection `User`.
+async function signInAs(browser, email, { admin = false } = {}) {
+    const sessionDoc = await withVerifyDb(async (db) => {
+        const users = db.collection('User');
+        const now = new Date();
+        let user = await users.findOne({ email });
+        if (!user) {
+            // '!' is not a bcrypt hash: nobody can sign in with a password as this user
+            await users.insertOne({
+                name: 'Verify User',
+                email,
+                password: '!',
+                roles: [{ key: admin ? 'appAdmin' : 'user' }],
+                createdAt: now,
+                updatedAt: now,
+            });
+            user = await users.findOne({ email });
+        } else if (admin) {
+            await users.updateOne({ _id: user._id }, { $set: { roles: [{ key: 'appAdmin' }] } });
+        }
+        const sid = randomBytes(24).toString('base64url');
+        const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+        const doc = {
+            _id: sid,
+            expires,
+            session: {
+                cookie: {
+                    originalMaxAge: 7 * 24 * 60 * 60 * 1000,
+                    expires,
+                    secure: true,
+                    httpOnly: true,
+                    path: '/',
+                    sameSite: 'lax',
+                },
+                userId: String(user._id),
+                csrfToken: randomBytes(32).toString('base64url'),
+            },
+        };
+        await db.collection('sessions').insertOne(doc);
+        return doc;
+    });
+    const signature = createHmac('sha256', VERIFY_SESSION_SECRET)
+        .update(sessionDoc._id)
+        .digest('base64')
+        .replace(/=+$/, '');
+    browser.cookie = `hh.sid=${encodeURIComponent(`s:${sessionDoc._id}.${signature}`)}`;
+    browser.token = sessionDoc.session.csrfToken;
+    browser.save();
+    return { userId: sessionDoc.session.userId, role: admin ? 'admin' : 'customer' };
 }
 
 const originOf = (state) => new URL(state.base).origin;
@@ -153,17 +305,18 @@ const LOG_SENTINELS = {
     emailStart: 'sentinel-ebs54-', // the e-mail address is this + a timestamp, so reruns do not collide
     name: 'SENTINEL-NAME-ebs54',
 };
+// The cookie rides next to the real session cookie (an unknown cookie name is ignored); the CSRF
+// token sentinel is sent in a rejected write, because a real write needs the real token.
 const LOG_HEADERS = {
-    Cookie: `hh.sid=${LOG_SENTINELS.cookie}`,
+    Cookie: `tracking=${LOG_SENTINELS.cookie}`,
     Authorization: `Bearer ${LOG_SENTINELS.bearer}`,
-    'X-CSRF-Token': LOG_SENTINELS.csrf,
 };
 const GOOD_REQUEST_ID = 'verify-logging-ebs54';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Reads the server log of this instance and checks it. The dev format prints
 // `<time> <level> [<id8>]: Request finished {"method":...}`.
-function loggingChecks(state) {
+function loggingChecks(state, ctx = {}) {
     const file = join(ROOT, state.processes.app.log);
     // the dev format colours the level: take the colour codes out before reading it
     const log = readFileSync(file, 'utf8').replace(
@@ -175,6 +328,18 @@ function loggingChecks(state) {
 
     const leaked = Object.values(LOG_SENTINELS).filter((value) => log.includes(value));
     add('log has none of the sentinel values', leaked.length === 0, `found: ${leaked.join(', ')}`);
+    // The real session id, cookie value and CSRF token of the signed-in browser (never printed here)
+    const secrets = [ctx.realSid, ctx.realCookieValue, ctx.realToken].filter(Boolean);
+    add(
+        'log has no real session id, cookie value or CSRF token',
+        secrets.length >= 2 &&
+            !secrets.some(
+                (value) => log.includes(value) || log.includes(decodeURIComponent(value)),
+            ),
+        secrets.length >= 2
+            ? 'a session secret is in the log'
+            : 'the flow had no signed-in browser',
+    );
 
     const lines = log
         .split('\n')
@@ -202,6 +367,9 @@ function loggingChecks(state) {
         'POST /api/v1/auth/register 201',
         'POST /api/v1/auth/register 409',
         'POST /api/v1/auth/register 422',
+        'POST (unmatched) 403', // the CSRF check answers before routing
+        'GET /api/v1/auth/me 200',
+        'POST /api/v1/auth/sign-out 200',
         'GET (unmatched) 404',
     ]) {
         add(`log has the line "${wanted}"`, routes.includes(wanted), routes.join(' | '));
@@ -314,9 +482,193 @@ export const FLOWS = {
             },
         ],
     },
+    session: {
+        about: 'Cookie session: csrf token, me 401, CSRF on every write, foreign origin, sign-in-as, session document shape, me 200, stale token, sign-out, destroyed session, new anonymous session, v2 twins',
+        steps: [
+            {
+                name: 'GET csrf: { token } and an hh.sid cookie with the session flags',
+                route: 'GET /api/v1/auth/csrf',
+                request: () => ['GET', '/api/v1/auth/csrf'],
+                status: 200,
+                check: (b, ctx, res) => {
+                    ctx.firstToken = b?.token;
+                    const cookie = res.headers.getSetCookie().find((c) => c.startsWith('hh.sid='));
+                    return (
+                        Object.keys(b ?? {}).join() === 'token' &&
+                        /^[A-Za-z0-9_-]{43,}$/.test(b.token) &&
+                        /HttpOnly/.test(cookie ?? '') &&
+                        /Secure/.test(cookie ?? '') &&
+                        /SameSite=Lax/.test(cookie ?? '') &&
+                        Math.abs(
+                            Date.parse(/Expires=([^;]+)/.exec(cookie)?.[1]) -
+                                (Date.now() + 7 * 86400_000),
+                        ) < 60_000
+                    );
+                },
+            },
+            {
+                name: 'me without signing in: 401',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me'],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'register with no CSRF token: 403',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    {
+                        name: 'V',
+                        email: (ctx.email = `v56-${Date.now()}@example.com`),
+                        password: 'Password123!',
+                    },
+                    {},
+                    { csrf: 'none' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'register with a stale CSRF token: 403',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    { name: 'V', email: ctx.email, password: 'Password123!' },
+                    {},
+                    { csrf: 'stale' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'register with the session token: 201',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    { name: 'V', email: ctx.email, password: 'Password123!' },
+                ],
+                status: 201,
+                check: (b) => typeof b?.message === 'string',
+            },
+            {
+                name: 'write from a foreign origin: 403',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => [
+                    'POST',
+                    '/api/v1/auth/sign-out',
+                    undefined,
+                    {},
+                    { origin: 'https://evil.example' },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Origin not allowed.',
+            },
+            {
+                name: 'sign in as the registered user (session document + signed cookie)',
+                route: null,
+                custom: async (ctx) => {
+                    ctx.anonymousToken = ctx.browser.token;
+                    ctx.signedIn = await signInAs(ctx.browser, ctx.email);
+                    ctx.stolen = ctx.browser.copy(); // the cookie a thief would hold
+                    return { ok: Boolean(ctx.browser.sid) };
+                },
+            },
+            {
+                name: 'the sessions document is an object with a string userId',
+                route: null,
+                custom: async (ctx) => {
+                    const doc = await withVerifyDb((db) =>
+                        db.collection('sessions').findOne({ _id: ctx.browser.sid }),
+                    );
+                    const ok =
+                        typeof doc?._id === 'string' &&
+                        doc.expires instanceof Date &&
+                        typeof doc.session === 'object' &&
+                        doc.session.userId === ctx.signedIn.userId;
+                    return { ok, detail: `_id ${typeof doc?._id}, session ${typeof doc?.session}` };
+                },
+            },
+            {
+                name: 'me signed in: 200 { user } without a password',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me'],
+                status: 200,
+                check: (b, ctx) =>
+                    b?.user?.id === ctx.signedIn.userId &&
+                    b.user.email === ctx.email &&
+                    b.user.role === 'customer' &&
+                    !/password|hash/i.test(JSON.stringify(b)),
+            },
+            {
+                name: 'sign out with a stale CSRF token: 403',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => ['POST', '/api/v1/auth/sign-out', undefined, {}, { csrf: 'stale' }],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'sign out: 200 { ok: true } and the cookie is cleared',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => ['POST', '/api/v1/auth/sign-out'],
+                status: 200,
+                check: (b, ctx, res) =>
+                    b?.ok === true &&
+                    res.headers
+                        .getSetCookie()
+                        .some((c) => isClearedCookie(c) && c.startsWith('hh.sid=')) &&
+                    ctx.browser.cookie === null,
+            },
+            {
+                name: 'the destroyed session: me with the old cookie is 401',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me', undefined, {}, { browser: 'stolen' }],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'GET csrf again: a new anonymous session and a new token',
+                route: 'GET /api/v1/auth/csrf',
+                request: () => ['GET', '/api/v1/auth/csrf'],
+                status: 200,
+                check: (b, ctx) => typeof b?.token === 'string' && b.token !== ctx.anonymousToken,
+            },
+            {
+                name: 'sign out of the anonymous session: 200',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => ['POST', '/api/v1/auth/sign-out'],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+            {
+                name: 'v2 csrf twin: 200 { token }',
+                route: 'GET /api/v2/auth/csrf',
+                request: () => ['GET', '/api/v2/auth/csrf'],
+                status: 200,
+                check: (b) => typeof b?.token === 'string',
+            },
+            {
+                name: 'v2 me twin: 401 when signed out',
+                route: 'GET /api/v2/auth/me',
+                request: () => ['GET', '/api/v2/auth/me'],
+                status: 401,
+                check: (b) => b?.message === 'Sign in required.',
+            },
+            {
+                name: 'v2 sign-out twin: 200',
+                route: 'POST /api/v2/auth/sign-out',
+                request: () => ['POST', '/api/v2/auth/sign-out'],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+        ],
+    },
     logging: {
         about: 'Sentinel secrets in the URL, headers and body, then the server log is read: none of them is there, and every request line has requestId, method, route, status, durationMs',
-        after: (state) => loggingChecks(state),
+        after: (state, ctx) => loggingChecks(state, ctx),
         steps: [
             {
                 name: 'health with sentinel headers and a good X-Request-Id',
@@ -375,6 +727,45 @@ export const FLOWS = {
                 check: (b) => typeof b?.errors?.email === 'string',
             },
             {
+                name: 'register with a wrong CSRF token in the header: 403',
+                route: 'POST /api/v1/auth/register',
+                request: () => [
+                    'POST',
+                    REGISTER,
+                    { name: 'L', email: 'x@example.com', password: LOG_SENTINELS.password2 },
+                    LOG_HEADERS,
+                    { csrf: LOG_SENTINELS.csrf },
+                ],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'sign in as the registered user (writes the session document)',
+                route: null,
+                custom: async (ctx) => {
+                    await signInAs(ctx.browser, ctx.email);
+                    // kept to prove they never reach the log (not printed anywhere)
+                    ctx.realSid = ctx.browser.sid;
+                    ctx.realCookieValue = ctx.browser.cookie.split('=')[1];
+                    ctx.realToken = ctx.browser.token;
+                    return { ok: Boolean(ctx.realSid && ctx.realToken) };
+                },
+            },
+            {
+                name: 'me with the real cookie: 200',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me'],
+                status: 200,
+                check: (b) => typeof b?.user?.id === 'string',
+            },
+            {
+                name: 'sign out with the real token: 200',
+                route: 'POST /api/v1/auth/sign-out',
+                request: () => ['POST', '/api/v1/auth/sign-out'],
+                status: 200,
+                check: (b) => b?.ok === true,
+            },
+            {
                 name: 'unknown path with a secret in the query: 404',
                 route: null, // not a route
                 request: () => ['GET', `/api/v1/nope?secret=${LOG_SENTINELS.queryUnmatched}`],
@@ -402,11 +793,28 @@ export const FLOWS = {
 async function runFlow(name, state) {
     const flow = FLOWS[name];
     if (!flow) throw new VerifyError(`Unknown flow "${name}".`, 'Run `flow --list`.');
-    const ctx = {};
+    // One browser (cookie + CSRF token) for the whole flow; a step can name another in ctx
+    const ctx = { browser: new Browser(originOf(state)) };
     const steps = [];
     for (const step of flow.steps) {
-        const [method, path, body, headers] = step.request(ctx);
-        const res = await call(originOf(state), method, path, body, headers);
+        if (step.custom) {
+            let outcome;
+            try {
+                outcome = await step.custom(ctx, state);
+            } catch (err) {
+                outcome = { ok: false, detail: String(err.message).slice(0, 300) };
+            }
+            steps.push({
+                step: step.name,
+                request: 'custom',
+                ok: Boolean(outcome.ok),
+                ...(outcome.ok ? {} : { detail: outcome.detail }),
+            });
+            continue;
+        }
+        const [method, path, body, headers, options = {}] = step.request(ctx);
+        const browser = options.browser ? ctx[options.browser] : ctx.browser;
+        const res = await browser.request(method, path, body, { ...options, headers });
         const ok =
             res.status === step.status && (!step.check || Boolean(step.check(res.body, ctx, res)));
         steps.push({
@@ -415,7 +823,7 @@ async function runFlow(name, state) {
             expected: step.status,
             status: res.status,
             ok,
-            ...(ok ? {} : { body: res.body }),
+            ...(ok ? {} : { body: redactedResponse(res).body }),
         });
     }
     // Checks that read something other than responses (the server log), run after the steps
@@ -520,7 +928,9 @@ export default {
     defaultWidths: '1440',
     help: [
         'up [--no-build]                    also starts a private MongoDB replica set (rs0) for this instance',
-        'api <METHOD> <path> [json] [--expect <status>]   call the running API; the call is logged to the evidence folder',
+        'api <METHOD> <path> [json] [--expect <status>] [--jar <name>] [--fresh] [--csrf none|stale|<value>] [--origin <url>]',
+        '                                   call the running API with a cookie jar; a write first fetches the CSRF token; logged to the evidence folder',
+        'sign-in-as <email> [--admin] [--jar <name>]   put a user and a session in the verify database and the signed cookie in the jar',
         'flow <name> | flow --list          run a whole API journey; results go to the evidence folder',
         'map-check                          feature map and flows cover every route (no instance needed)',
     ],
@@ -668,20 +1078,29 @@ export default {
                 checks.push({ check, ok: false, detail: String(err.message).slice(0, 300) });
             }
         }
-        const removed = await Promise.all([
-            call(origin, 'GET', '/api/v1/users'),
-            call(origin, 'POST', '/api/v1/example', { firstName: 'A', lastName: 'B' }),
-        ]);
+        const browser = new Browser(origin);
+        // The write carries a real CSRF token, so a 404 means the route is gone (not a 403)
+        const removed = [
+            await call(origin, 'GET', '/api/v1/users'),
+            await browser.request('POST', '/api/v1/example', { firstName: 'A', lastName: 'B' }),
+        ];
         checks.push({
             check: 'removed routes stay removed (users list, example template)',
             ok: removed.every((res) => res.status === 404),
             detail: `GET /api/v1/users -> HTTP ${removed[0].status}, POST /api/v1/example -> HTTP ${removed[1].status}`,
         });
-        const register = await call(origin, 'POST', '/api/v1/auth/register', {});
+        const register = await browser.request('POST', '/api/v1/auth/register', {});
         checks.push({
-            check: 'auth module mounted',
+            check: 'auth module mounted (register with a session token and no input is 422)',
             ok: register.status === 422 && typeof register.body?.errors === 'object',
             detail: `POST /api/v1/auth/register {} -> HTTP ${register.status}`,
+        });
+        const me = await browser.request('GET', '/api/v1/auth/me');
+        const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');
+        checks.push({
+            check: 'sessions: me is 401 signed out, a write without CSRF token is 403',
+            ok: me.status === 401 && unsafe.status === 403,
+            detail: `GET /api/v1/auth/me -> HTTP ${me.status}, POST /api/v1/auth/sign-out without a token -> HTTP ${unsafe.status}`,
         });
         return { checks };
     },
@@ -703,14 +1122,35 @@ export default {
             const [method, path, raw] = args._;
             if (!method || !path)
                 throw new VerifyError('Missing method or path.', 'Example: api GET /health');
-            const res = await call(originOf(state), method.toUpperCase(), path, parseBody(raw));
+            // One cookie jar per name (default "default") under .verify/. --fresh starts it over.
+            const jarName = typeof args.jar === 'string' ? args.jar : 'default';
+            const jarFile = join(ROOT, '.verify', `jar-${jarName.replace(/[^\w-]/g, '_')}.json`);
+            if (args.fresh) rmSync(jarFile, { force: true });
+            const browser = new Browser(originOf(state), jarFile);
+            const csrf = args.csrf === undefined || args.csrf === true ? 'auto' : String(args.csrf);
+            const origin = typeof args.origin === 'string' ? args.origin : undefined;
+            const res = await browser.request(method.toUpperCase(), path, parseBody(raw), {
+                csrf,
+                origin,
+            });
             const expect = args.expect === undefined ? null : Number(args.expect);
+            const shown = redactedResponse(res);
             const entry = {
                 at: new Date().toISOString(),
                 request: `${method.toUpperCase()} ${path}`,
                 body: parseBody(raw),
+                jar: jarName,
+                csrf: SAFE_METHODS.has(method.toUpperCase())
+                    ? undefined
+                    : csrf === 'auto'
+                      ? 'session token'
+                      : csrf === 'none' || csrf === 'stale'
+                        ? csrf
+                        : 'custom',
+                ...(origin ? { origin } : {}),
                 status: res.status,
-                response: res.body,
+                response: shown.body,
+                ...(shown.setCookie ? { setCookie: shown.setCookie } : {}),
             };
             appendFileSync(
                 join(ROOT, state.evidence, 'api-calls.jsonl'),
@@ -719,8 +1159,25 @@ export default {
             return {
                 ok: expect === null || res.status === expect,
                 status: res.status,
-                body: res.body,
+                body: shown.body,
+                ...(shown.setCookie ? { setCookie: shown.setCookie } : {}),
             };
+        },
+
+        // Signs the jar in as a user (no sign-in route exists yet): see signInAs.
+        async 'sign-in-as'(args, { instance }) {
+            const state = instance.require();
+            const email = args._[0];
+            if (!email)
+                throw new VerifyError(
+                    'Missing the e-mail.',
+                    'Example: sign-in-as a@example.com [--admin]',
+                );
+            const jarName = typeof args.jar === 'string' ? args.jar : 'default';
+            const jarFile = join(ROOT, '.verify', `jar-${jarName.replace(/[^\w-]/g, '_')}.json`);
+            const browser = new Browser(originOf(state), jarFile);
+            const who = await signInAs(browser, String(email), { admin: Boolean(args.admin) });
+            return { ok: true, email, jar: jarName, ...who };
         },
 
         async flow(args, { instance }) {

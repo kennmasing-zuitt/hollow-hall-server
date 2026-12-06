@@ -16,6 +16,25 @@ export class BadRequestError extends AppError {
     }
 }
 
+export class UnauthorizedError extends AppError {
+    constructor(message = 'Sign in required.') {
+        super(401, 'UNAUTHORIZED', message);
+    }
+}
+
+export class ForbiddenError extends AppError {
+    constructor(message = 'Forbidden.') {
+        super(403, 'FORBIDDEN', message);
+    }
+}
+
+// The X-CSRF-Token header is missing or does not match the session's token.
+export class CsrfError extends AppError {
+    constructor(message = 'Invalid CSRF token.') {
+        super(403, 'CSRF_INVALID', message);
+    }
+}
+
 export class NotFoundError extends AppError {
     constructor(message = 'Not found.') {
         super(404, 'NOT_FOUND', message);
