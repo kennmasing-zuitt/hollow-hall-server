@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp } from './core.mjs';
 import { adminEventsFlow } from './flows/admin-events.mjs';
+import { enquiriesFlow } from './flows/enquiries.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -2050,6 +2051,7 @@ export const FLOWS = {
     },
     events: eventsFlow({ withVerifyDb }),
     'admin-events': adminEventsFlow({ withVerifyDb, signInAs, Browser }),
+    enquiries: enquiriesFlow({ withVerifyDb, signInAs, Browser }),
 };
 
 async function runFlow(name, state) {
@@ -2380,6 +2382,13 @@ export default {
                 'event' in (eventsPick.body ?? {}) &&
                 eventsBadId.status === 404,
             detail: `GET /api/v1/events/pick -> HTTP ${eventsPick.status}, GET /api/v1/events/not-an-id -> HTTP ${eventsBadId.status}`,
+        });
+        const enquire = await browser.request('POST', '/api/v1/enquiries', {});
+        const inbox = await browser.request('GET', '/api/v1/admin/enquiries');
+        checks.push({
+            check: 'enquiries module mounted (asking and the admin inbox are 401 signed out)',
+            ok: enquire.status === 401 && inbox.status === 401,
+            detail: `POST /api/v1/enquiries -> HTTP ${enquire.status}, GET /api/v1/admin/enquiries -> HTTP ${inbox.status}`,
         });
         const me = await browser.request('GET', '/api/v1/auth/me');
         const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');
