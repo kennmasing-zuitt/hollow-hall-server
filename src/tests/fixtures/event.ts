@@ -19,6 +19,15 @@ export type TierDoc = {
     remaining: number | null;
     sortOrder: number;
     inclusions: string[];
+    // Optional: what a test sets only when it checks that rule
+    salesStartAt?: Date;
+    salesEndAt?: Date;
+    waitlist?: boolean;
+    description?: string;
+    benefits?: string[];
+    includesAdmission?: boolean;
+    boxes?: number;
+    booked?: number;
 };
 
 // An event as stored (ERD v7 `events`), reduced to what tests need.
@@ -35,6 +44,11 @@ export type EventDoc = {
     visibility: 'public' | 'unlisted';
     pick: boolean;
     featured: boolean;
+    // Optional: set only by tests that check these public fields
+    tagline?: string;
+    doorsLabel?: string;
+    organiser?: string;
+    photoId?: string;
     tiers: TierDoc[];
     createdAt: Date;
     updatedAt: Date;
