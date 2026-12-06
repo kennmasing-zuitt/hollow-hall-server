@@ -1,6 +1,6 @@
 # Cookie session and CSRF
 
-Tickets: EBS-56. Routes: `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /api/v1/auth/sign-out` (and their `/api/v2` twins). Sign-in is a cookie session. Register and sign-in start it (`startUserSession`): TODO(EBS-55, EBS-51).
+Tickets: EBS-56. Routes: `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /api/v1/auth/sign-out` (and their `/api/v2` twins). Sign-in is a cookie session. Register (EBS-55) and sign-in (EBS-51, not built yet) start it (`startUserSession`).
 
 ## Sub-features
 
@@ -9,7 +9,7 @@ Tickets: EBS-56. Routes: `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /
 - `GET /auth/csrf`: anonymous visitors get a session; answer `{ token }` (the same token for the whole session). `Cache-Control: no-store`.
 - Every POST/PUT/PATCH/DELETE under `/api` needs `X-CSRF-Token` equal to the session's token (`src/core/middleware/csrf.ts`), auth routes included. Missing, wrong or no session: 403 `{ message: "Invalid CSRF token." }`, before input is checked.
 - Origin guard: a write whose `Origin` is not in `CORS_ORIGINS` is 403 `{ message: "Origin not allowed." }`. CORS is credentialed, trusted origins only, `X-CSRF-Token` allowed; an untrusted origin gets no CORS headers.
-- `GET /auth/me`: 200 `{ user: { id, name, email, role, createdAt } }` (no password), or 401 `{ message: "Sign in required." }`. A deleted user: 401 and the session document is removed. TODO(EBS-55): firstName, lastName, mobile, city.
+- `GET /auth/me`: 200 `{ user: { id, name, email, role, createdAt } }` (no password; `name` is first + last name), or 401 `{ message: "Sign in required." }`. A deleted user: 401 and the session document is removed. Mobile and city join this answer with the profile ticket (EBS-57).
 - `POST /auth/sign-out`: destroys the session (signed in or anonymous, CSRF token required), clears the cookie, 200 `{ ok: true }`. Afterwards the client calls `GET /auth/csrf` again for a new anonymous session.
 - `authService.startUserSession(req, userId)` regenerates the session id (old document removed), stores `userId` and a new CSRF token. `authService.endAllUserSessions(userId, { session? })` deletes every session of a user (for EBS-73), also inside a transaction.
 - Access helpers for later tickets: `authenticate`, `requireAdmin` (403 `Administrators only.`), `currentUser(req)`, `assertOwner(req, ownerId)` (another user's resource is 404) in `src/core/middleware/` and `src/core/auth/identity.ts`.
@@ -24,9 +24,9 @@ Tickets: EBS-56. Routes: `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /
 ```bash
 npm run verify -- api GET /api/v1/auth/csrf --fresh --expect 200
 npm run verify -- api GET /api/v1/auth/me --expect 401
-npm run verify -- api POST /api/v1/auth/register '{"name":"V","email":"v56@example.com","password":"Password123!"}' --csrf none --expect 403
-npm run verify -- api POST /api/v1/auth/register '{"name":"V","email":"v56@example.com","password":"Password123!"}' --csrf stale --expect 403
-npm run verify -- api POST /api/v1/auth/register '{"name":"V","email":"v56@example.com","password":"Password123!"}' --expect 201
+npm run verify -- api POST /api/v1/auth/register '{"firstName":"V","lastName":"W","email":"v56@example.com","password":"Password123!"}' --csrf none --expect 403
+npm run verify -- api POST /api/v1/auth/register '{"firstName":"V","lastName":"W","email":"v56@example.com","password":"Password123!"}' --csrf stale --expect 403
+npm run verify -- api POST /api/v1/auth/register '{"firstName":"V","lastName":"W","email":"v56@example.com","password":"Password123!"}' --expect 201
 npm run verify -- api POST /api/v1/auth/sign-out --origin https://evil.example --expect 403
 npm run verify -- sign-in-as v56@example.com
 npm run verify -- api GET /api/v1/auth/me --expect 200
@@ -41,7 +41,7 @@ npm run verify -- flow session
 
 - `GET /auth/csrf`: `body.token` is 43 characters (shown as `[43 chars]`), `setCookie` has `hh.sid=[value]; Path=/; Expires=<7 days>; HttpOnly; Secure; SameSite=Lax`.
 - `me` signed out: `"status": 401`, `{ "message": "Sign in required." }`. After `sign-in-as`: 200 with `user.email` and no password or hash.
-- Register with `--csrf none` or `--csrf stale`: `"status": 403`, `{ "message": "Invalid CSRF token." }`; with the session token: 201.
+- Register with `--csrf none` or `--csrf stale`: `"status": 403`, `{ "message": "Invalid CSRF token." }`; with the session token: 201 `{ user }` and a new `hh.sid` (register starts the session; the old token is then 403, see [Registration](auth-register.md)).
 - Sign-out from `https://evil.example`: 403 `{ "message": "Origin not allowed." }`. Sign-out: 200 `{ "ok": true }` and `setCookie` has `Expires=Thu, 01 Jan 1970`. A copy of the old cookie gets 401 (flow step "the destroyed session").
 - `flow session`: every step ok, including "the sessions document is an object with a string userId". `flow logging`: no session id, cookie value or CSRF token in the server log.
 - Vitest: `src/mods/auth/tests/` (`sessionStore`, `csrf`, `rotation`, `me`, `signOut`, `endAllUserSessions`, `access`, `sessionLogSafety`), `src/core/tests/cors.test.ts`, `sessionConfig.test.ts`, `migrations.test.ts` (0002).
@@ -50,5 +50,5 @@ npm run verify -- flow session
 
 - The cookie is Secure and the verify server speaks http. The server only sets it when the request says `X-Forwarded-Proto: https` (TRUST_PROXY=1); `api` and the Supertest client add it. A plain `curl` over http gets no cookie.
 - Supertest's agent never sends a Secure cookie back over http: tests use `src/tests/sessionClient.ts`, which keeps the cookie and token itself.
-- `sign-in-as` is a stand-in until the sign-in route exists. It writes into the `User` collection (the old model, TODO(EBS-55)) and its password is not a valid hash, so nobody can sign in with a password as that user.
+- `sign-in-as` is a stand-in until the sign-in route exists. It writes into the `users` collection (`firstName`, `lastName`, `role`) and its `passwordHash` is not a valid hash, so nobody can sign in with a password as that user.
 - A request stopped by the CSRF check or the origin guard is logged with route `(unmatched)`: it never reached the router.

@@ -18,8 +18,9 @@ Tickets: EBS-54. Not a route: what the server writes to its log, and what it mus
 ## Driving it with verify-hh
 
 ```bash
-npm run verify -- api POST '/api/v1/auth/register?token=SENTINEL-QS-ebs54' '{"name":"Log Probe","email":"sentinel-ebs54@example.com","password":"SENTINEL-PW-ebs54"}' --expect 201
-npm run verify -- api POST '/api/v1/auth/register?csrf=SENTINEL-QS2-ebs54' '{"name":"L","email":"bad","password":"SENTINEL-PW2"}' --expect 422
+npm run verify -- api POST '/api/v1/auth/register?token=SENTINEL-QS-ebs54' '{"firstName":"Log","lastName":"Probe","email":"sentinel-ebs54@example.com","password":"SENTINEL-PW-ebs54"}' --expect 201
+npm run verify -- api POST '/api/v1/auth/register?csrf=SENTINEL-QS2-ebs54' '{"firstName":"L","lastName":"M","email":"bad","password":"SENTINEL-PW2"}' --expect 422
+npm run verify -- api POST /api/v1/auth/lookup '{"email":"sentinel-ebs54-probe@example.com"}' --expect 200   # the email of a lookup is never logged (EBS-55)
 npm run verify -- api GET '/api/v1/nope?secret=SENTINEL-QS3-ebs54' --expect 404
 grep -c 'SENTINEL\|sentinel-ebs54' .verify/logs/app.log      # prints 0
 grep 'Request finished' .verify/logs/app.log

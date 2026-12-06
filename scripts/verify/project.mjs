@@ -25,6 +25,7 @@ const SERVER_ENV = {
     CORS_ORIGINS: 'http://localhost:5173',
     API_RATE_LIMIT_MAX: '10000',
     AUTH_RATE_LIMIT_MAX: '10000',
+    LOOKUP_RATE_LIMIT_MAX: '10000',
 };
 const DB_NAME = 'hollow-hall-verify';
 
@@ -220,28 +221,29 @@ async function withVerifyDb(fn) {
     }
 }
 
-// There is no sign-in route yet (EBS-51, EBS-55), so this puts a user and a session document
+// There is no sign-in route yet (EBS-51), so this puts a user and a session document
 // into the verify database and gives `browser` the cookie, signed with the verify-only secret
 // the way express-session signs it. The session is shaped as connect-mongo stores it
-// (stringify: false). TODO(EBS-55): the users model still writes to the collection `User`.
+// (stringify: false).
 async function signInAs(browser, email, { admin = false } = {}) {
     const sessionDoc = await withVerifyDb(async (db) => {
-        const users = db.collection('User');
+        const users = db.collection('users');
         const now = new Date();
         let user = await users.findOne({ email });
         if (!user) {
             // '!' is not a bcrypt hash: nobody can sign in with a password as this user
             await users.insertOne({
-                name: 'Verify User',
+                firstName: 'Verify',
+                lastName: 'User',
                 email,
-                password: '!',
-                roles: [{ key: admin ? 'appAdmin' : 'user' }],
+                passwordHash: '!',
+                role: admin ? 'admin' : 'customer',
                 createdAt: now,
                 updatedAt: now,
             });
             user = await users.findOne({ email });
         } else if (admin) {
-            await users.updateOne({ _id: user._id }, { $set: { roles: [{ key: 'appAdmin' }] } });
+            await users.updateOne({ _id: user._id }, { $set: { role: 'admin' } });
         }
         const sid = randomBytes(24).toString('base64url');
         const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -304,6 +306,7 @@ const LOG_SENTINELS = {
     password2: 'SENTINEL-PW2-ebs54',
     emailStart: 'sentinel-ebs54-', // the e-mail address is this + a timestamp, so reruns do not collide
     name: 'SENTINEL-NAME-ebs54',
+    lastName: 'SENTINEL-LAST-ebs55',
 };
 // The cookie rides next to the real session cookie (an unknown cookie name is ignored); the CSRF
 // token sentinel is sent in a rejected write, because a real write needs the real token.
@@ -367,6 +370,8 @@ function loggingChecks(state, ctx = {}) {
         'POST /api/v1/auth/register 201',
         'POST /api/v1/auth/register 409',
         'POST /api/v1/auth/register 422',
+        'POST /api/v1/auth/lookup 200',
+        'POST /api/v1/auth/lookup 422',
         'POST (unmatched) 403', // the CSRF check answers before routing
         'GET /api/v1/auth/me 200',
         'POST /api/v1/auth/sign-out 200',
@@ -386,9 +391,30 @@ function loggingChecks(state, ctx = {}) {
 // expected status, and an optional check of the body. `ctx` carries values between steps.
 const REGISTER = '/api/v1/auth/register';
 const REGISTER_V2 = '/api/v2/auth/register';
+const LOOKUP = '/api/v1/auth/lookup';
+const LOOKUP_V2 = '/api/v2/auth/lookup';
+const PASSWORD = 'Password123!';
+// What register answers: { user: { id, name, email, role } }, nothing else, never a password
+const isNewUser = (b, email, name = 'Verify User') =>
+    Object.keys(b ?? {}).join() === 'user' &&
+    Object.keys(b.user).sort().join() === 'email,id,name,role' &&
+    /^[0-9a-f]{24}$/.test(b.user.id) &&
+    b.user.name === name &&
+    b.user.email === email &&
+    b.user.role === 'customer' &&
+    !/password|hash/i.test(JSON.stringify(b));
+const hasNewSession = (res, ctx) => {
+    const cookie = res.headers.getSetCookie().find((c) => c.startsWith('hh.sid='));
+    return (
+        Boolean(cookie) &&
+        /HttpOnly/.test(cookie) &&
+        /Secure/.test(cookie) &&
+        ctx.browser.sid !== ctx.sidBefore
+    );
+};
 export const FLOWS = {
     smoke: {
-        about: 'Health, register 201/409/422, API versions (v2 fallback, unsupported), the shared error shapes, and the removed routes',
+        about: 'Health, lookup 200/422/403, register 201/409/422 (session started, role, names, password bytes), API versions (v2 fallback, unsupported), the shared error shapes, and the removed routes',
         steps: [
             {
                 name: 'health',
@@ -398,20 +424,64 @@ export const FLOWS = {
                 check: (b) => b?.status === 'ok',
             },
             {
-                name: 'register',
-                route: 'POST /api/v1/auth/register',
+                name: 'lookup unknown email: 200 { exists: false }',
+                route: 'POST /api/v1/auth/lookup',
                 request: (ctx) => [
                     'POST',
-                    REGISTER,
-                    {
-                        name: 'Verify User',
-                        email: (ctx.email = `verify-${Date.now()}@example.com`),
-                        password: 'Password123!',
-                    },
+                    LOOKUP,
+                    { email: (ctx.email = `verify-${Date.now()}@example.com`) },
                 ],
+                status: 200,
+                check: (b) => Object.keys(b ?? {}).join() === 'exists' && b.exists === false,
+            },
+            {
+                name: 'register: 201 { user }, a new hh.sid, no password',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => {
+                    ctx.sidBefore = ctx.browser.sid;
+                    return [
+                        'POST',
+                        REGISTER,
+                        {
+                            firstName: 'Verify',
+                            lastName: 'User',
+                            email: ctx.email,
+                            password: PASSWORD,
+                        },
+                    ];
+                },
                 status: 201,
+                check: (b, ctx, res) => isNewUser(b, ctx.email) && hasNewSession(res, ctx),
+            },
+            {
+                name: 'me right after register: 200, the new user is signed in',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me'],
+                status: 200,
+                check: (b, ctx) => b?.user?.email === ctx.email && b.user.name === 'Verify User',
+            },
+            {
+                name: 'lookup registered email, other case and spaces: 200 { exists: true }',
+                route: 'POST /api/v1/auth/lookup',
+                request: (ctx) => ['POST', LOOKUP, { email: `  ${ctx.email.toUpperCase()} ` }],
+                status: 200,
+                check: (b) => Object.keys(b ?? {}).join() === 'exists' && b.exists === true,
+            },
+            {
+                name: 'lookup bad email: 422',
+                route: 'POST /api/v1/auth/lookup',
+                request: () => ['POST', LOOKUP, { email: 'bad' }],
+                status: 422,
                 check: (b) =>
-                    typeof b?.message === 'string' && !JSON.stringify(b).includes('Password123!'),
+                    b?.message === 'Check the highlighted fields.' &&
+                    typeof b?.errors?.email === 'string',
+            },
+            {
+                name: 'lookup with no CSRF token: 403',
+                route: 'POST /api/v1/auth/lookup',
+                request: (ctx) => ['POST', LOOKUP, { email: ctx.email }, {}, { csrf: 'none' }],
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
             },
             {
                 name: 'register same email: 409',
@@ -419,7 +489,7 @@ export const FLOWS = {
                 request: (ctx) => [
                     'POST',
                     REGISTER,
-                    { name: 'Verify User', email: ctx.email, password: 'Password123!' },
+                    { firstName: 'Verify', lastName: 'User', email: ctx.email, password: PASSWORD },
                 ],
                 status: 409,
                 check: (b) =>
@@ -428,9 +498,71 @@ export const FLOWS = {
                     b.error === undefined,
             },
             {
+                name: 'register one-word name (no lastName): 422',
+                route: 'POST /api/v1/auth/register',
+                request: () => [
+                    'POST',
+                    REGISTER,
+                    { firstName: 'Ana', email: 'x55@example.com', password: PASSWORD },
+                ],
+                status: 422,
+                check: (b) =>
+                    typeof b?.errors?.lastName === 'string' && b.errors.firstName === undefined,
+            },
+            {
+                name: 'register with only { name }: 422 for both names',
+                route: 'POST /api/v1/auth/register',
+                request: () => [
+                    'POST',
+                    REGISTER,
+                    { name: 'Ana Reyes', email: 'x55@example.com', password: PASSWORD },
+                ],
+                status: 422,
+                check: (b) =>
+                    typeof b?.errors?.firstName === 'string' &&
+                    typeof b?.errors?.lastName === 'string',
+            },
+            {
+                name: 'register 73-byte password: 422',
+                route: 'POST /api/v1/auth/register',
+                request: () => [
+                    'POST',
+                    REGISTER,
+                    {
+                        firstName: 'Ana',
+                        lastName: 'Reyes',
+                        email: 'x55@example.com',
+                        password: 'a'.repeat(73),
+                    },
+                ],
+                status: 422,
+                check: (b) => typeof b?.errors?.password === 'string',
+            },
+            {
+                name: 'register with "role":"admin": 201 and role customer',
+                route: 'POST /api/v1/auth/register',
+                request: (ctx) => [
+                    'POST',
+                    REGISTER,
+                    {
+                        firstName: 'Verify',
+                        lastName: 'Admin',
+                        email: (ctx.adminEmail = `verify-admin-${Date.now()}@example.com`),
+                        password: PASSWORD,
+                        role: 'admin',
+                    },
+                ],
+                status: 201,
+                check: (b, ctx) => isNewUser(b, ctx.adminEmail, 'Verify Admin'),
+            },
+            {
                 name: 'register bad email and short password: 422',
                 route: 'POST /api/v1/auth/register',
-                request: () => ['POST', REGISTER, { name: 'V', email: 'bad', password: 'x' }],
+                request: () => [
+                    'POST',
+                    REGISTER,
+                    { firstName: 'V', lastName: 'W', email: 'bad', password: 'x' },
+                ],
                 status: 422,
                 check: (b) =>
                     b?.message === 'Check the highlighted fields.' &&
@@ -443,6 +575,13 @@ export const FLOWS = {
                 request: () => ['POST', REGISTER_V2, {}],
                 status: 422,
                 check: (b) => b?.message === 'Check the highlighted fields.',
+            },
+            {
+                name: 'v2 falls back to v1 lookup: 200',
+                route: 'POST /api/v2/auth/lookup',
+                request: (ctx) => ['POST', LOOKUP_V2, { email: ctx.email }],
+                status: 200,
+                check: (b) => b?.exists === true,
             },
             {
                 name: 'unsupported version: 404',
@@ -520,7 +659,8 @@ export const FLOWS = {
                     'POST',
                     REGISTER,
                     {
-                        name: 'V',
+                        firstName: 'V',
+                        lastName: 'W',
                         email: (ctx.email = `v56-${Date.now()}@example.com`),
                         password: 'Password123!',
                     },
@@ -536,7 +676,7 @@ export const FLOWS = {
                 request: (ctx) => [
                     'POST',
                     REGISTER,
-                    { name: 'V', email: ctx.email, password: 'Password123!' },
+                    { firstName: 'V', lastName: 'W', email: ctx.email, password: 'Password123!' },
                     {},
                     { csrf: 'stale' },
                 ],
@@ -544,15 +684,44 @@ export const FLOWS = {
                 check: (b) => b?.message === 'Invalid CSRF token.',
             },
             {
-                name: 'register with the session token: 201',
+                name: 'register with the session token: 201 { user }, new session and new CSRF token',
                 route: 'POST /api/v1/auth/register',
+                request: (ctx) => {
+                    ctx.sidBefore = ctx.browser.sid;
+                    ctx.tokenBefore = ctx.browser.token;
+                    return [
+                        'POST',
+                        REGISTER,
+                        {
+                            firstName: 'V',
+                            lastName: 'W',
+                            email: ctx.email,
+                            password: 'Password123!',
+                        },
+                    ];
+                },
+                status: 201,
+                check: (b, ctx, res) => isNewUser(b, ctx.email, 'V W') && hasNewSession(res, ctx),
+            },
+            {
+                name: 'the CSRF token from before register is refused: 403',
+                route: 'POST /api/v1/auth/lookup',
                 request: (ctx) => [
                     'POST',
-                    REGISTER,
-                    { name: 'V', email: ctx.email, password: 'Password123!' },
+                    LOOKUP,
+                    { email: ctx.email },
+                    {},
+                    { csrf: ctx.tokenBefore },
                 ],
-                status: 201,
-                check: (b) => typeof b?.message === 'string',
+                status: 403,
+                check: (b) => b?.message === 'Invalid CSRF token.',
+            },
+            {
+                name: 'me with the session register made: 200',
+                route: 'GET /api/v1/auth/me',
+                request: () => ['GET', '/api/v1/auth/me'],
+                status: 200,
+                check: (b, ctx) => b?.user?.email === ctx.email && b.user.name === 'V W',
             },
             {
                 name: 'write from a foreign origin: 403',
@@ -689,14 +858,15 @@ export const FLOWS = {
                     'POST',
                     `${REGISTER}?token=${LOG_SENTINELS.query}`,
                     {
-                        name: LOG_SENTINELS.name,
+                        firstName: LOG_SENTINELS.name,
+                        lastName: LOG_SENTINELS.lastName,
                         email: (ctx.email = `${LOG_SENTINELS.emailStart}${Date.now()}@example.com`),
                         password: LOG_SENTINELS.password,
                     },
                     LOG_HEADERS,
                 ],
                 status: 201,
-                check: (b) => typeof b?.message === 'string',
+                check: (b) => typeof b?.user?.id === 'string',
             },
             {
                 name: 'register same email: 409',
@@ -705,7 +875,8 @@ export const FLOWS = {
                     'POST',
                     REGISTER,
                     {
-                        name: LOG_SENTINELS.name,
+                        firstName: LOG_SENTINELS.name,
+                        lastName: LOG_SENTINELS.lastName,
                         email: ctx.email,
                         password: LOG_SENTINELS.password,
                     },
@@ -715,12 +886,41 @@ export const FLOWS = {
                 check: (b) => typeof b?.errors?.email === 'string',
             },
             {
+                name: 'lookup the registered email (sentinel in query and headers): 200',
+                route: 'POST /api/v1/auth/lookup',
+                request: (ctx) => [
+                    'POST',
+                    `${LOOKUP}?token=${LOG_SENTINELS.query}`,
+                    { email: ctx.email },
+                    LOG_HEADERS,
+                ],
+                status: 200,
+                check: (b) => b?.exists === true,
+            },
+            {
+                name: 'lookup with a bad email: 422',
+                route: 'POST /api/v1/auth/lookup',
+                request: () => [
+                    'POST',
+                    LOOKUP,
+                    { email: `${LOG_SENTINELS.emailStart}bad` },
+                    LOG_HEADERS,
+                ],
+                status: 422,
+                check: (b) => typeof b?.errors?.email === 'string',
+            },
+            {
                 name: 'register with bad email: 422',
                 route: 'POST /api/v1/auth/register',
                 request: () => [
                     'POST',
                     `${REGISTER}?csrf=${LOG_SENTINELS.csrf}`,
-                    { name: 'L', email: 'bad', password: LOG_SENTINELS.password2 },
+                    {
+                        firstName: 'L',
+                        lastName: 'M',
+                        email: 'bad',
+                        password: LOG_SENTINELS.password2,
+                    },
                     LOG_HEADERS,
                 ],
                 status: 422,
@@ -732,7 +932,12 @@ export const FLOWS = {
                 request: () => [
                     'POST',
                     REGISTER,
-                    { name: 'L', email: 'x@example.com', password: LOG_SENTINELS.password2 },
+                    {
+                        firstName: 'L',
+                        lastName: 'M',
+                        email: 'x@example.com',
+                        password: LOG_SENTINELS.password2,
+                    },
                     LOG_HEADERS,
                     { csrf: LOG_SENTINELS.csrf },
                 ],
@@ -1090,10 +1295,16 @@ export default {
             detail: `GET /api/v1/users -> HTTP ${removed[0].status}, POST /api/v1/example -> HTTP ${removed[1].status}`,
         });
         const register = await browser.request('POST', '/api/v1/auth/register', {});
+        const lookup = await browser.request('POST', '/api/v1/auth/lookup', {});
         checks.push({
             check: 'auth module mounted (register with a session token and no input is 422)',
             ok: register.status === 422 && typeof register.body?.errors === 'object',
             detail: `POST /api/v1/auth/register {} -> HTTP ${register.status}`,
+        });
+        checks.push({
+            check: 'auth lookup mounted (lookup with no email is 422)',
+            ok: lookup.status === 422 && typeof lookup.body?.errors?.email === 'string',
+            detail: `POST /api/v1/auth/lookup {} -> HTTP ${lookup.status}`,
         });
         const me = await browser.request('GET', '/api/v1/auth/me');
         const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');

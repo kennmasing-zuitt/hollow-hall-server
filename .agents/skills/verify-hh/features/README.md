@@ -4,17 +4,19 @@ One file per API feature: what it is, how a client reaches it, how to drive it w
 
 Routes are `METHOD path` as the product app mounts them (map-check reads them from the source). The `_example` template is not mounted; its tests mount it themselves.
 
-| Route                        | Feature                                    | Tickets |
-| ---------------------------- | ------------------------------------------ | ------- |
-| `GET /health`                | [Health check](health.md)                  | EBS-52  |
-| `POST /api/v1/auth/register` | [Registration](auth-register.md)           | EBS-52  |
-| `POST /api/v2/auth/register` | [API versioning](api-versioning.md)        | EBS-50  |
-| `GET /api/v1/auth/csrf`      | [Cookie session and CSRF](auth-session.md) | EBS-56  |
-| `GET /api/v1/auth/me`        | [Cookie session and CSRF](auth-session.md) | EBS-56  |
-| `POST /api/v1/auth/sign-out` | [Cookie session and CSRF](auth-session.md) | EBS-56  |
-| `GET /api/v2/auth/csrf`      | [API versioning](api-versioning.md)        | EBS-56  |
-| `GET /api/v2/auth/me`        | [API versioning](api-versioning.md)        | EBS-56  |
-| `POST /api/v2/auth/sign-out` | [API versioning](api-versioning.md)        | EBS-56  |
+| Route                        | Feature                                    | Tickets        |
+| ---------------------------- | ------------------------------------------ | -------------- |
+| `GET /health`                | [Health check](health.md)                  | EBS-52         |
+| `POST /api/v1/auth/lookup`   | [Email lookup](auth-lookup.md)             | EBS-55         |
+| `POST /api/v1/auth/register` | [Registration](auth-register.md)           | EBS-52, EBS-55 |
+| `POST /api/v2/auth/lookup`   | [API versioning](api-versioning.md)        | EBS-55         |
+| `POST /api/v2/auth/register` | [API versioning](api-versioning.md)        | EBS-50         |
+| `GET /api/v1/auth/csrf`      | [Cookie session and CSRF](auth-session.md) | EBS-56         |
+| `GET /api/v1/auth/me`        | [Cookie session and CSRF](auth-session.md) | EBS-56         |
+| `POST /api/v1/auth/sign-out` | [Cookie session and CSRF](auth-session.md) | EBS-56         |
+| `GET /api/v2/auth/csrf`      | [API versioning](api-versioning.md)        | EBS-56         |
+| `GET /api/v2/auth/me`        | [API versioning](api-versioning.md)        | EBS-56         |
+| `POST /api/v2/auth/sign-out` | [API versioning](api-versioning.md)        | EBS-56         |
 
 Every POST, PUT, PATCH and DELETE under `/api` needs the `X-CSRF-Token` header ([Cookie session and CSRF](auth-session.md), EBS-56). `npm run verify -- api` fetches the token for you.
 
