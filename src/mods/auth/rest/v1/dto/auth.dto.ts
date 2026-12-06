@@ -29,9 +29,6 @@ export const SignInInput = z.object({
     password: CurrentPassword,
 });
 
-// The email never changes after sign-up, so it is not part of a profile update.
-export const UpdateUserInput = RegisterInput.pick({ firstName: true, lastName: true }).partial();
-
 export const ChangePasswordInput = z
     .object({
         currentPassword: CurrentPassword,
