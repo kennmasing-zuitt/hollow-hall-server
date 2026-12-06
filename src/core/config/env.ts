@@ -13,14 +13,14 @@ export const env = cleanEnv(process.env, {
         devDefault: 'debug',
     }),
     MONGO_URI: mongoUri({
-        devDefault: 'mongodb://localhost:27017/health-tracker',
+        devDefault: 'mongodb://localhost:27017/hollow-hall?replicaSet=rs0',
     }),
     JWT_SECRET: secret({
         devDefault: 'dev-only-secret-change-me-0123456789abcdef',
     }),
     JWT_EXPIRES_IN: str({ default: '1h' }),
     BCRYPT_SALT_ROUNDS: num({ default: 10 }),
-    CORS_ORIGINS: commaList({ devDefault: ['http://localhost:4000'] }),
+    CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
     AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
     API_RATE_LIMIT_MAX: num({ default: 300, devDefault: 1000 }),
     TRUST_PROXY: num({ default: 0 }),

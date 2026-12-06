@@ -1,0 +1,74 @@
+---
+name: verify-hh
+description: 'Drive the Hollow Hall server (Express 5, MongoDB) like a client and capture proof: real HTTP calls against a built server on its own MongoDB replica set, whole API journeys, a route-coverage check. Use before calling any API change done, to reproduce a bug, or to attach evidence to a PR.'
+---
+
+# Verify the Hollow Hall server
+
+`npm run verify -- <command>` runs one isolated instance per checkout: a private MongoDB replica set (`rs0`) and the built server (`dist/`), both on free ports, plus headless Chrome (the shared core needs it). Every command prints one JSON object. On failure it has `error` and a `hint` that says what to do. Exit code 1 means a failed command or check.
+
+Read [`features/README.md`](features/README.md) first: it maps every route to its feature file, with the commands that drive it and the result that proves it works.
+
+## Launch
+
+```bash
+npm ci                                  # once per checkout
+npm run verify -- up --label EBS-52     # build, start mongod (rs0) + server + Chrome; about 10 seconds
+```
+
+Ready means `up` printed `"ok": true` with a `base` URL (the server's `/health`). The server runs with `NODE_ENV=test`. Its database is `hollow-hall-verify` in `.verify/mongo/`; `up` starts it empty. `--no-build` reuses `dist/` from the last verify build and keeps that build's revision, so doctor flags a stale build. It refuses when `dist/` changed after that build (for example a later `npm run build`).
+
+Needs: `mongod` 8 (from `MONGOD_BIN`, the `PATH`, or `~/.local/opt/mongodb-*/bin`) and Chrome (from `CHROME_BIN` or `~/.cache/ms-playwright`). Shell values such as `MONGO_URI` or `.env` do not reach the instance.
+
+## Doctor
+
+Run it first whenever anything looks off:
+
+```bash
+npm run verify -- doctor
+```
+
+It checks: both process groups alive, the server and Chrome answer, the build matches the current files (any edit after `up` makes it fail with "run `down` then `up`"), `dist/` is still the verify build (a later `npm run build` makes it fail), `GET /health` says ok, MongoDB is the primary of replica set `rs0`, the auth module is mounted, and the removed routes (`/api/v1/users`, `/api/v1/example`) give 404.
+
+## Drive
+
+```bash
+npm run verify -- api GET /health                              # status and JSON body
+npm run verify -- api POST /api/v1/auth/register '{"name":"A","email":"a@example.com","password":"Password123!"}' --expect 201
+npm run verify -- flow --list                                  # smoke
+npm run verify -- flow smoke                                   # health, register 201/409/422, removed routes 404
+npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
+```
+
+- `api <METHOD> <path> [json]`: the body is one JSON argument in single quotes. `--expect <status>` makes the command fail (exit 1) on another status.
+- A flow runs every step, even after a failure.
+- Flows live in `FLOWS` in `scripts/verify/project.mjs`. Each step names the route it covers; map-check uses that. Add a flow or a step there when a card adds a route; don't paste long `api` sequences into PRs.
+
+## Evidence
+
+Files go to `.verify/evidence/<label>/` (git-ignored). `down` keeps them.
+
+- `flow-<name>.json`: every step with the request, the expected and real status, and the body of each failed step.
+- `api-calls.jsonl`: one line per `api` call (request, body, status, response).
+- Bug fix: the failing output before the fix and the passing output after it, from the same command.
+- Paste the JSON results (trimmed) in the PR's Verification section. Say what you did not check.
+
+## Cleanup
+
+```bash
+npm run verify -- down --dry-run   # shows what it would stop and delete
+npm run verify -- down             # stops only what `up` started (by process group); keeps evidence
+```
+
+Never kill mongod, node or Chrome by name: other checkouts and agents run their own. `down` stops the server and its mongod together (one process group). When `up` fails after it started the stack (for example Chrome does not answer), it stops every process group it started before it exits. If `up` itself is killed, `down` still stops the stack. The database folder stays in `.verify/mongo/` until the next `up`.
+
+## Helpers
+
+- `scripts/verify/cli.mjs`, `core.mjs`: shared core (copied unchanged from the Hermes `verify-core` skill, version 1; change it there first). Prettier ignores them.
+- `scripts/verify/project.mjs`: this app's layer (build/serve, doctor, `api`, `FLOWS`, `map-check`).
+- `scripts/verify/stack.mjs`: the process that `up` starts. It runs mongod, initiates `rs0`, then runs `node dist/server.js`.
+- `scripts/verify/list-routes.mjs`: prints the mounted routes from the source (`node --import tsx`), for map-check.
+
+## Keep it current
+
+A card that adds, moves or removes a route adds or updates its feature file and the row in `features/README.md`, adds a flow step that names the route, and runs `npm run verify -- map-check` (it fails otherwise).

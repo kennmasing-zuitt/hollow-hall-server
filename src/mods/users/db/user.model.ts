@@ -1,5 +1,5 @@
 import { model, Schema } from 'mongoose';
-import { ROLE_KEY_VALUES, RoleKey } from './_users.enum.js';
+import { ROLE_KEY_VALUES, RoleKey } from './users.enum.js';
 import bcrypt from 'bcryptjs';
 
 const UserRoleSchema = new Schema({

@@ -1,21 +1,17 @@
-import { PublicExample, UpdateExampleData } from '../_example.types.js';
+import { Example, UpdateExampleData } from '../example.types.js';
 import { ExampleModel } from '../example.model.js';
 
-export const updateExample = async ({
-    _id,
-    firstName,
-    lastName,
-}: UpdateExampleData): Promise<PublicExample | null> => {
+// Only the two known fields reach the update; nothing from the client is passed as an operator.
+export const updateExample = async (
+    id: string,
+    { firstName, lastName }: UpdateExampleData,
+): Promise<Example | null> => {
+    const changes: UpdateExampleData = {};
+    if (firstName !== undefined) changes.firstName = firstName;
+    if (lastName !== undefined) changes.lastName = lastName;
     return ExampleModel.findOneAndUpdate(
-        {
-            _id,
-        },
-        {
-            $set: {
-                firstName,
-                lastName,
-            },
-        },
+        { _id: id },
+        { $set: changes },
         { returnDocument: 'after' },
-    );
+    ).lean<Example>();
 };

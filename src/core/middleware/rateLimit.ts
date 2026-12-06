@@ -1,9 +1,7 @@
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../config/env.js';
 
-const tooMany = {
-    error: { code: 'TOO_MANY_REQUESTS', message: 'Too many requests. Try again later.' },
-};
+const tooMany = { message: 'Too many requests. Try again later.' };
 
 export const apiLimiter = rateLimit({
     windowMs: 15 * 60_000,

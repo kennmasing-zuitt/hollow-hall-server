@@ -7,25 +7,35 @@ on:
 jobs:
     check:
         runs-on: ubuntu-latest
-        services:
-            mongo:
-                image: mongo:8
-                ports:
-                    - 27017:27017
         env:
             NODE_ENV: test
-            MONGO_URI: mongodb://localhost:27017/app-test
+            MONGO_URI: mongodb://localhost:27017/hollow-hall-test?replicaSet=rs0
             JWT_SECRET: ci-only-secret-0123456789abcdef0123456789
             CORS_ORIGINS: http://localhost:5173
+            API_RATE_LIMIT_MAX: 10000
+            AUTH_RATE_LIMIT_MAX: 10000
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
                   cache: npm
+            # A service container cannot take mongod arguments, so start the replica set here.
+            - name: Start MongoDB 8 replica set rs0
+              run: |
+                  docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+                  for i in $(seq 1 30); do
+                      docker exec mongo mongosh --quiet --eval \
+                          "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }; quit(db.hello().isWritablePrimary ? 0 : 1)" \
+                          && exit 0
+                      sleep 1
+                  done
+                  echo "MongoDB did not become primary" >&2
+                  docker logs mongo
+                  exit 1
             - run: npm ci
             - run: npm run format:check
             - run: npm run lint
             - run: npm run typecheck
-            # - run: npm run test:run
+            - run: npm run test:run
             - run: npm run build

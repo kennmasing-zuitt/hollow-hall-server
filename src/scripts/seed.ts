@@ -4,7 +4,7 @@ import { logger } from '../core/logger.js';
 import { usersService } from '../mods/users/service/index.js';
 import { authService } from '../mods/auth/service/index.js';
 import { connectDB, disconnectDB } from '../core/loaders/connectToMongo.js';
-import { RoleKey } from '../mods/users/db/_users.enum.js';
+import { RoleKey } from '../mods/users/db/users.enum.js';
 import { ConflictError } from '../shared/errors/AppError.js';
 
 interface SeedUser {

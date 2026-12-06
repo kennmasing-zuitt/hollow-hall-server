@@ -1,0 +1,12 @@
+# Hollow Hall server feature map
+
+One file per API feature: what it is, how a client reaches it, how to drive it with `npm run verify`, and what proves it works. Agents read this before verifying a change. Keep it current: a ticket that adds, moves or removes a route updates this table and the feature file, and adds a step to a flow in `scripts/verify/project.mjs`. `npm run verify -- map-check` fails when a mounted route is missing here or from every flow, when a row names a route the app does not mount, or when a feature file is missing a section.
+
+Routes are `METHOD path` as the product app mounts them (map-check reads them from the source). The `_example` template is not mounted; its tests mount it themselves.
+
+| Route                        | Feature                          | Tickets |
+| ---------------------------- | -------------------------------- | ------- |
+| `GET /health`                | [Health check](health.md)        | EBS-52  |
+| `POST /api/v1/auth/register` | [Registration](auth-register.md) | EBS-52  |
+
+Removed in EBS-52: `GET /api/v1/users` and the `_example` routes. `flow smoke` checks that both give 404. Error shapes shared by every route are in [Errors](errors.md).

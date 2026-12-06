@@ -25,5 +25,11 @@ export default defineConfig(
         },
     },
     { files: ['src/core/config/env.ts'], rules: { 'n/no-process-env': 'off' } },
+    // verify-hh scripts are plain Node ES modules that read the environment and print JSON
+    {
+        files: ['scripts/**/*.mjs'],
+        languageOptions: n.configs['flat/recommended-module'].languageOptions,
+        rules: { 'n/no-process-env': 'off', 'no-console': 'off' },
+    },
     prettier,
 );

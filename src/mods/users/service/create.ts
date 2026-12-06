@@ -1,4 +1,4 @@
-import { CreateUserData, PublicUser } from '../db/_users.types.js';
+import { CreateUserData, PublicUser } from '../db/users.types.js';
 import { usersRepository } from '../db/repository/index.js';
 
 export const create = async (data: CreateUserData): Promise<PublicUser> => {
