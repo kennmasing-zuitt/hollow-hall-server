@@ -1,8 +1,8 @@
 {
-    "name": "express-typescript-boilerplate-server",
+    "name": "hollow-hall-server",
     "version": "1.0.0",
-    "description": "",
-    "main": "index.js",
+    "private": true,
+    "description": "REST API for Hollow Hall, an event booking project.",
     "scripts": {
         "dev": "tsx watch --env-file=.env src/server.ts",
         "test": "vitest",
@@ -16,20 +16,21 @@
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "seed": "tsx --env-file=.env src/scripts/seed.ts",
-        "seed:reset": "tsx --env-file=.env src/scripts/seed.ts --reset"
+        "seed:reset": "tsx --env-file=.env src/scripts/seed.ts --reset",
+        "verify": "node scripts/verify/cli.mjs"
     },
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/kennmasing-zuitt/express-typescript-boilerplate.git"
+        "url": "git+https://github.com/kennmasing-zuitt/hollow-hall-server.git"
     },
     "keywords": [],
-    "author": "",
+    "author": "Kenneth Masing",
     "license": "ISC",
     "type": "module",
     "bugs": {
-        "url": "https://github.com/kennmasing-zuitt/express-typescript-boilerplate/issues"
+        "url": "https://github.com/kennmasing-zuitt/hollow-hall-server/issues"
     },
-    "homepage": "https://github.com/kennmasing-zuitt/express-typescript-boilerplate#readme",
+    "homepage": "https://github.com/kennmasing-zuitt/hollow-hall-server#readme",
     "dependencies": {
         "bcryptjs": "^3.0.3",
         "cors": "^2.8.6",
