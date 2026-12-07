@@ -101,3 +101,5 @@ Not a route: [Holds and bookings: persistence, snapshots and indexes](bookings-h
 Not a route: [Email foundation](email.md) (EBS-72). The one helper for the three product emails, tested against an in-process mail catcher.
 
 Removed in EBS-52: `GET /api/v1/users` and the `_example` routes. `flow smoke` checks that both give 404. Error shapes shared by every route are in [Errors](errors.md). What the server may write to its log (request line, redaction, the `captureLogs` release gate) is in [Safe logging](logging.md). How `/api/v1` and `/api/v2` are mounted is in [API versioning](api-versioning.md): every `/api/v1` route has a `/api/v2` twin until a module gets its own v2 router, and map-check lists both.
+
+Not a route: [Cross-module contracts, security and concurrency](cross-module.md) (EBS-69). How the 41 pairs are compared with the Confluence page, and which test file or flow proves each acceptance criterion (`flow contract`, `contract-check`, `src/tests/integration/`).
