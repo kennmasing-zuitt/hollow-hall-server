@@ -34,6 +34,18 @@ describe('eventsService.reserveStock', () => {
         expect(await remainingOf(event)).toEqual({ ga: 2, vip: 1 });
     });
 
+    it('takes nothing from an event that is cancelled or a draft (a hold that raced the event cancel, EBS-67)', async () => {
+        for (const status of ['cancelled', 'draft'] as const) {
+            const event = await twoTiers();
+            await mongoose.connection
+                .collection('events')
+                .updateOne({ _id: event._id }, { $set: { status } });
+
+            expect(await reserve(event, [{ tierId: 'ga', qty: 1 }])).toBe(false);
+            expect(await remainingOf(event)).toEqual({ ga: 5, vip: 2 });
+        }
+    });
+
     it('takes nothing when one tier is short (all or nothing)', async () => {
         const event = await twoTiers();
         expect(

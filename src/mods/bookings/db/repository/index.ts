@@ -1,6 +1,8 @@
 import { cancelConfirmed } from './cancelConfirmed.js';
 import { claimRefundAttempt } from './claimRefundAttempt.js';
+import { eventRefundTotals } from './eventRefundTotals.js';
 import { eventTotals } from './eventTotals.js';
+import { findConfirmedRefsByEvent } from './findConfirmedRefsByEvent.js';
 import { findByRef, findOwnedByRefWithSecret } from './findBooking.js';
 import { insertBooking } from './insertBooking.js';
 import {
@@ -17,6 +19,7 @@ import { setRefundIntent } from './setRefundIntent.js';
 import { setRefundProviderId } from './setRefundProviderId.js';
 import { settleRefund } from './settleRefund.js';
 
+export type { EventRefundTotalsRow } from './eventRefundTotals.js';
 export type { EventTotalsRow } from './eventTotals.js';
 export type { NewBooking } from './insertBooking.js';
 export type { AdminBookingFilter } from './listAdmin.js';
@@ -38,7 +41,9 @@ export const bookingsRepository = {
     countRefunds,
     cursorAdmin,
     distinctEvents,
+    eventRefundTotals,
     eventTotals,
+    findConfirmedRefsByEvent,
     findPendingRefunds,
     findByRef,
     findOwnedByRefWithSecret,

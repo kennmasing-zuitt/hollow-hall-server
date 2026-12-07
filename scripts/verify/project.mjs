@@ -13,6 +13,7 @@ import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp }
 import { adminEventsFlow } from './flows/admin-events.mjs';
 import { bookingsFlow } from './flows/bookings.mjs';
 import { bookingsCancelFlow } from './flows/bookings-cancel.mjs';
+import { eventCancelFlow } from './flows/event-cancel.mjs';
 import { enquiriesFlow } from './flows/enquiries.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
 import { EVENT_IDS, buildHoldsEvent } from './fixtures/events.mjs';
@@ -2143,6 +2144,7 @@ export const FLOWS = {
     refunds: refundsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     bookings: bookingsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     'bookings-cancel': bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
+    'event-cancel': eventCancelFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     'stripe-proof': stripeProofFlow({
         withVerifyDb,
         signInAs,

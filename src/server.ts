@@ -4,6 +4,7 @@ import gracefulShutdown from './core/loaders/gracefulShutdown.js';
 import startExpress from './core/loaders/startExpress.js';
 import { checkDatabaseReady } from './core/db/readiness.js';
 import { env } from './core/config/env.js';
+import { startEventCancelTimer } from './mods/bookings/service/index.js';
 import { startHoldExpiryTimer } from './mods/holds/service/index.js';
 import { startPaymentReconcileTimer, waitForConfirmations } from './mods/payments/service/index.js';
 import { startRefundTimer, waitForRefundSends } from './mods/refunds/service/index.js';
@@ -30,8 +31,18 @@ if (server) {
     const refundReconcile = startRefundTimer({
         intervalMs: env.PAYMENT_RECONCILE_INTERVAL_SECONDS * 1000,
     });
+    // Event cancel (EBS-67): finishes the holds and bookings of a cancelled event that a restart or
+    // a failure left behind. The data is the work list, so no new setting is needed.
+    const eventCancelResume = startEventCancelTimer({
+        intervalMs: env.PAYMENT_RECONCILE_INTERVAL_SECONDS * 1000,
+    });
     gracefulShutdown(server, async () => {
-        await Promise.all([holdExpiry.stop(), paymentReconcile.stop(), refundReconcile.stop()]);
+        await Promise.all([
+            holdExpiry.stop(),
+            paymentReconcile.stop(),
+            refundReconcile.stop(),
+            eventCancelResume.stop(),
+        ]);
         await waitForRefundSends();
         // Confirmation e-mails started after a payment settled finish before MongoDB closes
         await waitForConfirmations();

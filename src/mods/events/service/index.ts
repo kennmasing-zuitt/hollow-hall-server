@@ -1,6 +1,7 @@
 import { adminEventsService } from './admin/index.js';
 import { tierAvailability } from './availability.js';
 import { bookingSnapshot } from './bookingSnapshot.js';
+import { isCancelled, listCancelledEventIds } from './cancelledEvents.js';
 import { getPick } from './getPick.js';
 import { getPublicEvent } from './getPublicEvent.js';
 import { commitStock, releaseSoldStock, reserveStock, returnStock } from './heldStock.js';
@@ -21,6 +22,9 @@ export const eventsService = {
     getPublicEvent,
     // For the hold view (EBS-61): the live acts, doors time and tiers
     holdEvent,
+    // For the payments checks and the cancel sweeper (EBS-67)
+    isCancelled,
+    listCancelledEventIds,
     listUpcoming,
     // For the booking cancel (EBS-66): sold tickets go back to `remaining`, in the caller's transaction
     releaseSoldStock,
