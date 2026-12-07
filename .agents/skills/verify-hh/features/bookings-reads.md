@@ -1,6 +1,6 @@
 # Bookings: my list and my booking
 
-Tickets: EBS-64. A signed-in customer reads their own booking history and one booking, with the ticket QR text on a confirmed booking. Not here: cancel (EBS-66), the admin reads and CSV export ([Admin: bookings](admin-bookings.md)), a QR check or scan route (not in the 41 endpoints).
+Tickets: EBS-64. A signed-in customer reads their own booking history and one booking, with the ticket QR text on a confirmed booking. Not here: cancel ([Bookings: customer cancel](bookings-cancel.md), EBS-66), the admin reads and CSV export ([Admin: bookings](admin-bookings.md)), a QR check or scan route (not in the 41 endpoints).
 
 Routes: `GET /api/v1/bookings`, `GET /api/v1/bookings/:id` (and their `/api/v2` twins). `:id` is the booking's `HHB-` reference.
 
@@ -48,6 +48,6 @@ npm run verify -- flow bookings
 
 ## Gotchas
 
-- A failed booking (a late payment kept for its refund) and a pending one are not in `GET /bookings`; they are reachable by reference. Cancel is EBS-66: until then a cancelled booking exists only when a test or flow writes one.
+- A failed booking (a late payment kept for its refund) and a pending one are not in `GET /bookings`; they are reachable by reference. Cancel is [EBS-66](bookings-cancel.md): a cancelled booking now comes from that route (the EBS-64 flow still writes its own).
 - The QR code is for the owner only, whatever the role: the admin routes never return it.
 - The client's `q` search and the Figma sample rows belong to the admin page, not here.

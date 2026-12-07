@@ -63,6 +63,7 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `POST /api/v1/admin/refunds/:id/retry`     | [Admin: refunds and retry](admin-refunds.md)                     | EBS-65         |
 | `GET /api/v2/bookings`                     | [API versioning](api-versioning.md)                              | EBS-64         |
 | `GET /api/v2/bookings/:id`                 | [API versioning](api-versioning.md)                              | EBS-64         |
+| `POST /api/v2/bookings/:id/cancel`         | [API versioning](api-versioning.md)                              | EBS-66         |
 | `GET /api/v2/admin/bookings`               | [API versioning](api-versioning.md)                              | EBS-64         |
 | `GET /api/v2/admin/bookings/export`        | [API versioning](api-versioning.md)                              | EBS-64         |
 | `GET /api/v2/admin/bookings/:id`           | [API versioning](api-versioning.md)                              | EBS-64         |
@@ -73,6 +74,7 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `POST /api/v2/admin/refunds/:id/retry`     | [API versioning](api-versioning.md)                              | EBS-65         |
 | `GET /api/v1/bookings`                     | [Bookings: my list and my booking](bookings-reads.md)            | EBS-64         |
 | `GET /api/v1/bookings/:id`                 | [Bookings: my list and my booking](bookings-reads.md)            | EBS-64         |
+| `POST /api/v1/bookings/:id/cancel`         | [Bookings: customer cancel](bookings-cancel.md)                  | EBS-66         |
 | `GET /api/v1/admin/bookings`               | [Admin: bookings list, detail and CSV export](admin-bookings.md) | EBS-64         |
 | `GET /api/v1/admin/bookings/export`        | [Admin: bookings list, detail and CSV export](admin-bookings.md) | EBS-64         |
 | `GET /api/v1/admin/bookings/:id`           | [Admin: bookings list, detail and CSV export](admin-bookings.md) | EBS-64         |
