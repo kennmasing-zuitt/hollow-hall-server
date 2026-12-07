@@ -4,6 +4,7 @@
 // customers and a visitor, then drives the routes (and their /api/v2 twins) with success and the
 // main failures. Stock is read back through GET /events/:id after each change. The last step
 // removes the holds and the extra event again (other flows check that no hold exists).
+import mongoose from 'mongoose';
 import { EVENT_IDS, buildCancelEvent, buildHoldsEvent } from '../fixtures/events.mjs';
 import { seedEvents } from './events.mjs';
 
@@ -393,9 +394,11 @@ export function holdsFlow({ withVerifyDb, signInAs, Browser }) {
                     { browser: 'cust' },
                 ],
                 201,
-                (b) => {
+                (b, ctx) => {
                     // prettier-ignore
-                    const minutes = (Date.parse(b.hold.expiresAt) - Date.parse(b.hold.serverNow)) / 60000;
+                    ctx.capVip = b?.hold?.id;
+                    const minutes =
+                        (Date.parse(b.hold.expiresAt) - Date.parse(b.hold.serverNow)) / 60000;
                     return b.hold.holdMinutes === 30 && minutes > 29 && minutes < 30.01;
                 },
             ),
@@ -407,8 +410,53 @@ export function holdsFlow({ withVerifyDb, signInAs, Browser }) {
                     return { ok: res.status === 200, detail: `HTTP ${res.status}` };
                 },
             },
+            {
+                // Review round 1, D-1: the edit cuts the hold that already exists, not only new ones
+                name: 'cap: the edit cut the active GA hold to the new close (expiresAt <= now, still active) and left the VIP hold at about 30 minutes',
+                custom: async (ctx) => {
+                    const { ObjectId } = mongoose.Types;
+                    const rows = await withVerifyDb((db) =>
+                        db.collection('holds').find({ _id: { $in: [new ObjectId(ctx.capHold), new ObjectId(ctx.capVip)] } }).toArray()); // prettier-ignore
+                    const ga = rows.find((h) => String(h._id) === ctx.capHold);
+                    const vip = rows.find((h) => String(h._id) === ctx.capVip);
+                    const vipMinutes = (vip?.expiresAt - Date.now()) / 60000;
+                    return {
+                        ok:
+                            ga?.status === 'active' &&
+                            ga.expiresAt.getTime() <= Date.now() &&
+                            vip?.status === 'active' &&
+                            vipMinutes > 28 &&
+                            vipMinutes < 30.01,
+                        detail: JSON.stringify({ gaExpiresAt: ga?.expiresAt, vipMinutes: Math.round(vipMinutes) }), // prettier-ignore
+                    };
+                },
+            },
             step('cap: a new GA hold after the sales close: 409', `POST ${BASE}`, () => ['POST', BASE, { eventId: CAP, lines: [{ tierId: 'ga', qty: 1 }] }, {}, { browser: 'cust' }], 409, (b) => b?.message === UNAVAILABLE), // prettier-ignore
             at('PUT', 'cap: changing the GA hold after the live sales close: 410, the hold has ended', `${BASE}/:id`, id('capHold'), { lines: [{ tierId: 'ga', qty: 4 }] }, 410, (b) => b?.message === GONE), // prettier-ignore
+            step('cap: paying for the GA hold after the live sales close: 410, no payment written', `POST /api/v1/holds/:id/payments`, (ctx) => ['POST', `${BASE}/${ctx.capHold}/payments`, { method: 'card', token: 'tok_test_ok_cap' }, {}, { browser: 'cust' }], 410, (b) => b?.message === GONE), // prettier-ignore
+            {
+                name: 'cap: the admin moves the event start (and gates) to 3 minutes from now: 200, and the VIP hold (no close) is cut to the new start',
+                custom: async (ctx) => {
+                    const { ObjectId } = mongoose.Types;
+                    const start = new Date(Date.now() + 3 * 60_000);
+                    const res = await ctx.admin.request('PATCH', `/api/v1/admin/events/${CAP}`, { startsAt: start.toISOString(), gatesAt: new Date(start.getTime() - 60_000).toISOString() }); // prettier-ignore
+                    const vip = await withVerifyDb((db) =>
+                        db.collection('holds').findOne({ _id: new ObjectId(ctx.capVip) })); // prettier-ignore
+                    return {
+                        ok: res.status === 200 && vip?.expiresAt?.getTime() === start.getTime(),
+                        detail: `HTTP ${res.status}, vip expiresAt ${vip?.expiresAt?.toISOString()}`,
+                    };
+                },
+            },
+            {
+                name: 'cap: no payment was written by the refused attempt',
+                custom: async () => {
+                    const n = await withVerifyDb((db) =>
+                        db.collection('payments').countDocuments(),
+                    );
+                    return { ok: n === 0, detail: `${n} payments` };
+                },
+            },
 
             {
                 // `flow admin-events` and `flow enquiries` check that no hold exists

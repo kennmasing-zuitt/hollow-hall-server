@@ -1,3 +1,4 @@
+import { capActive } from './capActive.js';
 import { findActiveIdsByEvent } from './findActiveByEvent.js';
 import { findById } from './findById.js';
 import { findOverdueIds } from './findOverdueIds.js';
@@ -12,6 +13,7 @@ export type { NewHold } from './insertHold.js';
 export type { HoldItemsChange } from './updateActiveItems.js';
 
 export const holdsRepository = {
+    capActive,
     findActiveIdsByEvent,
     findById,
     findOverdueIds,

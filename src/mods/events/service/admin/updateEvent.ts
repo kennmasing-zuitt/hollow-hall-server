@@ -3,6 +3,7 @@ import { ConflictError, NotFoundError } from '../../../../shared/errors/AppError
 import type { EventRecord } from '../../db/event.types.js';
 import { eventsRepository } from '../../db/repository/index.js';
 import type { EventPatchData } from './input.types.js';
+import { runEventTimesSavedHook } from './eventSavedHook.js';
 import { buildChanges } from './buildChanges.js';
 import { validateChanges } from './validateChanges.js';
 
@@ -35,7 +36,18 @@ export const updateEvent = async (
                 await validateChanges(stored, changes);
                 if (changes.takesPick) await eventsRepository.clearPick(id, session);
                 const written = await eventsRepository.saveEventChecked(stored, changes, session);
-                return written ? eventsRepository.findById(id, session) : null;
+                if (!written) return null;
+                const saved = await eventsRepository.findById(id, session);
+                // A moved start or tier times can cut holds short (EBS-105): same transaction.
+                // A draft has no holds (and may have no start yet).
+                if (
+                    saved &&
+                    saved.status !== 'draft' &&
+                    ('startsAt' in changes.set || 'tiers' in changes.set)
+                ) {
+                    await runEventTimesSavedHook(saved, session);
+                }
+                return saved;
             });
             if (saved) return saved;
         } catch (err) {

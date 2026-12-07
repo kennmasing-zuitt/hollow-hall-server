@@ -39,3 +39,5 @@ export const eventsService = {
 };
 export type { CancelTimes } from './cancelTimes.js';
 export type { HoldEventView } from './holdEvent.js';
+export { setEventTimesSavedHook } from './admin/eventSavedHook.js';
+export type { EventTimesSavedHook } from './admin/eventSavedHook.js';
