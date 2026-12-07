@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp } from './core.mjs';
 import { adminEventsFlow } from './flows/admin-events.mjs';
+import { bookingsFlow } from './flows/bookings.mjs';
 import { enquiriesFlow } from './flows/enquiries.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
 import { EVENT_IDS, buildHoldsEvent } from './fixtures/events.mjs';
@@ -35,6 +36,7 @@ const SERVER_ENV = {
     API_RATE_LIMIT_MAX: '10000',
     AUTH_RATE_LIMIT_MAX: '10000',
     LOOKUP_RATE_LIMIT_MAX: '10000',
+    BOOKING_LOOKUP_RATE_LIMIT_MAX: '10000', // EBS-64: Vitest proves the 429 with a low limit
     FORGOT_PASSWORD_EMAIL_LIMIT: '10000',
     FORGOT_PASSWORD_IP_LIMIT: '10000',
     // Payments (EBS-63): the local fake provider (charges nobody). Card and GCash only, so a Maya
@@ -2138,6 +2140,7 @@ export const FLOWS = {
     'hold-expiry': holdExpiryFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     payments: paymentsFlow({ withVerifyDb, signInAs, Browser, mail, rootDir: ROOT }),
     refunds: refundsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
+    bookings: bookingsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     'stripe-proof': stripeProofFlow({
         withVerifyDb,
         signInAs,

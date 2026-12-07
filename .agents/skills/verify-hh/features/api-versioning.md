@@ -2,7 +2,7 @@
 
 Tickets: EBS-50. How `/api/v1` and `/api/v2` are mounted, and what a request for any other version gets. No endpoint of its own; the `/api/v2` row in the map stands for every v2 fallback route.
 
-Routes: `POST /api/v2/auth/register`, `POST /api/v2/auth/lookup`, `POST /api/v2/auth/sign-in`, `POST /api/v2/auth/forgot-password`, `POST /api/v2/auth/reset-password`, `GET /api/v2/account/profile`, `PATCH /api/v2/account/profile`, `POST /api/v2/account/profile/photo`, `GET /api/v2/events`, `GET /api/v2/events/search`, `GET /api/v2/events/pick`, `GET /api/v2/events/:id`, `GET /api/v2/admin/events`, `POST /api/v2/admin/events`, `GET /api/v2/admin/events/pick`, `GET /api/v2/admin/events/:id`, `PATCH /api/v2/admin/events/:id`, `POST /api/v2/admin/events/:id/publish`, `POST /api/v2/enquiries`, `GET /api/v2/admin/enquiries`, `GET /api/v2/admin/enquiries/:id`, `POST /api/v2/admin/enquiries/:id/replies`, `POST /api/v2/holds`, `GET /api/v2/holds/:id`, `PUT /api/v2/holds/:id`, `DELETE /api/v2/holds/:id`, `GET /api/v2/holds/:id/payment-options`, `POST /api/v2/holds/:id/payments`, `GET /api/v2/payments/:id`, `GET /api/v2/admin/refunds`, `POST /api/v2/admin/refunds/:id/retry` (the v2 twin of the v1 route; every other `/api/v1` route gets a twin the same way)
+Routes: `POST /api/v2/auth/register`, `POST /api/v2/auth/lookup`, `POST /api/v2/auth/sign-in`, `POST /api/v2/auth/forgot-password`, `POST /api/v2/auth/reset-password`, `GET /api/v2/account/profile`, `PATCH /api/v2/account/profile`, `POST /api/v2/account/profile/photo`, `GET /api/v2/events`, `GET /api/v2/events/search`, `GET /api/v2/events/pick`, `GET /api/v2/events/:id`, `GET /api/v2/admin/events`, `POST /api/v2/admin/events`, `GET /api/v2/admin/events/pick`, `GET /api/v2/admin/events/:id`, `PATCH /api/v2/admin/events/:id`, `POST /api/v2/admin/events/:id/publish`, `POST /api/v2/enquiries`, `GET /api/v2/admin/enquiries`, `GET /api/v2/admin/enquiries/:id`, `POST /api/v2/admin/enquiries/:id/replies`, `POST /api/v2/holds`, `GET /api/v2/holds/:id`, `PUT /api/v2/holds/:id`, `DELETE /api/v2/holds/:id`, `GET /api/v2/holds/:id/payment-options`, `POST /api/v2/holds/:id/payments`, `GET /api/v2/payments/:id`, `GET /api/v2/admin/refunds`, `POST /api/v2/admin/refunds/:id/retry`, `GET /api/v2/bookings`, `GET /api/v2/bookings/:id`, `GET /api/v2/admin/bookings`, `GET /api/v2/admin/bookings/export`, `GET /api/v2/admin/bookings/:id` (the v2 twin of the v1 route; every other `/api/v1` route gets a twin the same way)
 
 ## Sub-features
 
@@ -29,6 +29,7 @@ npm run verify -- api GET /api/v2/account/profile --expect 200
 npm run verify -- api GET /api/v2/events/pick --expect 200   # after `seed-events` (EBS-58; flow events runs all four twins)
 npm run verify -- api GET /api/v2/admin/enquiries --jar admin --expect 200   # EBS-68; flow enquiries runs the twins (EBS-70 adds the reply twin)
 npm run verify -- api GET /api/v2/admin/refunds --jar admin --expect 200   # EBS-65; flow refunds runs both twins
+npm run verify -- api GET /api/v2/admin/bookings --jar admin --expect 200   # EBS-64; flow bookings runs the five twins
 npm run verify -- api GET /api/v3/auth/register --expect 404
 npm run verify -- api GET /api/v1/health --expect 404
 npm run verify -- flow smoke     # steps "v2 falls back to v1 register: 422", "v2 falls back to v1 lookup: 200", "unsupported version: 404", "health not under /api: 404"
