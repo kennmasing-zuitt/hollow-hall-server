@@ -1,0 +1,82 @@
+import type { PaymentMethod } from '../db/payment.types.js';
+
+// What the payments service needs from a payment provider. Controllers know nothing of it. A
+// provider is called only outside MongoDB transactions, and only after the attempt is saved.
+
+export interface CreatePaymentInput {
+    // Ours: the provider treats a repeat of the same key as the same attempt
+    idempotencyKey: string;
+    amountCentavos: number;
+    currency: 'PHP';
+    method: PaymentMethod;
+    // Card only: a one-time token made in the browser by the provider's own script. Never stored.
+    token?: string;
+    // Our HHP reference, shown on the buyer's statement and in the provider dashboard
+    reference: string;
+    description: string;
+}
+
+export type ProviderStatus = 'processing' | 'succeeded' | 'failed';
+
+// What the provider says about one payment, in our terms. `eventId` names this answer (for the
+// duplicate check). `failureCode` is one of our short codes, never provider text.
+export interface ProviderPayment {
+    id: string;
+    status: ProviderStatus;
+    amountCentavos: number;
+    currency: string;
+    eventId: string;
+    failureCode?: string;
+    // E-wallets: where the buyer approves the payment
+    redirectUrl?: string;
+    statementDescriptor?: string;
+}
+
+export interface RefundInput {
+    providerPaymentId: string;
+    amountCentavos: number;
+    idempotencyKey: string;
+}
+
+export interface ProviderRefund {
+    id: string;
+    status: 'pending' | 'succeeded' | 'failed';
+    amountCentavos: number;
+}
+
+// The provider could not be reached or answered with an error. The outcome of the call is unknown
+// (it may have been applied), so the payment stays `processing` until it is reconciled. The text
+// never reaches the client or the log.
+export class ProviderUnavailableError extends Error {
+    constructor(message = 'The payment provider did not answer.') {
+        super(message);
+        this.name = 'ProviderUnavailableError';
+    }
+}
+
+// The provider refused the request for good (bad token, unsupported method): nothing was charged.
+export class ProviderRejectedError extends Error {
+    constructor(
+        public failureCode: string,
+        message = 'The payment provider refused the payment.',
+    ) {
+        super(message);
+        this.name = 'ProviderRejectedError';
+    }
+}
+
+export interface PaymentProvider {
+    // `paymongo` or `fake`
+    readonly name: string;
+    // True when the keys are test keys (always true: live keys never start the API)
+    readonly testMode: boolean;
+    // The ways to pay this account offers, from the provider's own configuration
+    capabilities(): Promise<PaymentMethod[]>;
+    createPayment(input: CreatePaymentInput): Promise<ProviderPayment>;
+    retrieve(providerPaymentId: string): Promise<ProviderPayment>;
+    // Looks an attempt up by our idempotency key; null when the provider has none or cannot search
+    findByKey(idempotencyKey: string): Promise<ProviderPayment | null>;
+    // Ends an attempt the buyer never finished; the answer says what the provider holds now
+    cancel(providerPaymentId: string): Promise<ProviderPayment>;
+    refund(input: RefundInput): Promise<ProviderRefund>;
+}

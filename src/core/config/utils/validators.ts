@@ -40,3 +40,14 @@ export const intInRange = (min: number, max: number) =>
         }
         return value;
     });
+
+// A provider key of the test environment. Empty means "not set"; a value must start with the
+// test prefix (`sk_test_`, `pk_test_`), so a live key (`sk_live_`) stops the API at start-up
+// and never reaches the provider adapter. The value is never part of the error text.
+export const testModeKey = (prefix: string) =>
+    makeValidator<string>((input) => {
+        if (input !== '' && !input.startsWith(prefix)) {
+            throw new EnvError(`must be empty or a test key starting with ${prefix}`);
+        }
+        return input;
+    });

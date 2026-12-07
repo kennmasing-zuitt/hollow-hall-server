@@ -24,6 +24,7 @@ const MIGRATION_FILES = [
     '0005-events-indexes.js',
     '0006-holds-bookings-indexes.js',
     '0007-enquiries-indexes.js',
+    '0008-payments-indexes.js',
 ];
 
 const connections: mongoose.Connection[] = [];
@@ -239,6 +240,7 @@ describe('migrate down', () => {
         expect(await indexProblems(db)).toEqual([]);
 
         // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0008-payments-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0006-holds-bookings-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0005-events-indexes.js']);
@@ -259,12 +261,13 @@ describe('migration 0006', () => {
         const db = await open(uri);
         await migrateUp(uri);
 
-        // 0007 is the latest: take it down first, so 0006 is the one that runs down and up
+        // 0008 and 0007 come after it: take them down first, so 0006 runs down and up
+        expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0006-holds-bookings-indexes.js']);
         const problems = await indexProblems(db);
-        // five indexes of 0006 and the two of 0007
-        expect(problems).toHaveLength(7);
+        // five indexes of 0006, the two of 0007 and the four of 0008
+        expect(problems).toHaveLength(11);
         expect(problems.every((p) => p.startsWith('missing index'))).toBe(true);
         // Down again on a database where the indexes are already gone is not an error
         await db.collection('changelog').insertOne({
@@ -276,6 +279,7 @@ describe('migration 0006', () => {
         expect(await migrateUp(uri)).toEqual([
             '0006-holds-bookings-indexes.js',
             '0007-enquiries-indexes.js',
+            '0008-payments-indexes.js',
         ]);
         expect(await indexProblems(db)).toEqual([]);
     });
@@ -287,9 +291,11 @@ describe('migration 0007', () => {
         const db = await open(uri);
         await migrateUp(uri);
 
+        expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
         const problems = await indexProblems(db);
-        expect(problems).toHaveLength(2);
+        // the two of 0007 and the four of 0008
+        expect(problems).toHaveLength(6);
         expect(problems.every((p) => p.startsWith('missing index'))).toBe(true);
         await db.collection('changelog').insertOne({
             fileName: '0007-enquiries-indexes.js',
@@ -297,7 +303,46 @@ describe('migration 0007', () => {
         });
         expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
 
-        expect(await migrateUp(uri)).toEqual(['0007-enquiries-indexes.js']);
+        expect(await migrateUp(uri)).toEqual([
+            '0007-enquiries-indexes.js',
+            '0008-payments-indexes.js',
+        ]);
+        expect(await indexProblems(db)).toEqual([]);
+    });
+});
+
+describe('migration 0008', () => {
+    it('runs down and up again, down twice is not an error, and has no TTL (EBS-63)', async () => {
+        const uri = uriFor('mig8');
+        const db = await open(uri);
+        await migrateUp(uri);
+        const payments = db.collection('payments');
+        const names = async (): Promise<string[]> =>
+            (await payments.indexes()).map((index) => String(index.name));
+        expect(await names()).toEqual(
+            expect.arrayContaining([
+                'holdId_1_createdAt_-1',
+                'provider_1_providerPaymentId_1',
+                'userId_1_idempotencyKey_1',
+                'status_1_updatedAt_1',
+            ]),
+        );
+        // Payments are never deleted: no index of the collection expires documents
+        expect(
+            (await payments.indexes()).filter((i) => i.expireAfterSeconds !== undefined),
+        ).toEqual([]);
+
+        expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
+        const problems = await indexProblems(db);
+        expect(problems).toHaveLength(4);
+        expect(problems.every((p) => p.startsWith('missing index'))).toBe(true);
+        await db.collection('changelog').insertOne({
+            fileName: '0008-payments-indexes.js',
+            appliedAt: new Date(),
+        });
+        expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
+
+        expect(await migrateUp(uri)).toEqual(['0008-payments-indexes.js']);
         expect(await indexProblems(db)).toEqual([]);
     });
 });

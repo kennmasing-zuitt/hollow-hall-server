@@ -8,6 +8,7 @@ import {
     nonEmptyStr,
     optionalSecret,
     secret,
+    testModeKey,
 } from './utils/validators.js';
 
 export const env = cleanEnv(
@@ -67,6 +68,21 @@ export const env = cleanEnv(
         // Hold expiry timer (EBS-62): seconds between scans, 30 to 60 (ticket cadence).
         HOLD_EXPIRY_INTERVAL_SECONDS: intInRange(30, 60)({ default: 30 }),
         PHOTO_DIR: nonEmptyStr({ default: 'var/photos' }),
+        // Payments (EBS-63): PayMongo in test mode. `fake` is a local double for development,
+        // tests and verify; start-up refuses it in production. The keys must be test keys
+        // (sk_test_ / pk_test_): a live key stops the API at start-up. Without a secret key the
+        // payment routes answer 503. TODO(EBS-63): Kenneth adds the PayMongo test keys.
+        PAYMENT_PROVIDER: str({
+            choices: ['paymongo', 'fake'],
+            default: 'paymongo',
+            devDefault: 'fake',
+        }),
+        PAYMONGO_SECRET_KEY: testModeKey('sk_test_')({ default: '' }),
+        PAYMONGO_PUBLIC_KEY: testModeKey('pk_test_')({ default: '' }),
+        // The ways to pay the fake provider offers (development, tests and verify only)
+        FAKE_PAYMENT_METHODS: commaList({ default: ['gcash', 'maya', 'card'] }),
+        // Seconds between payment reconcile scans (settles and ends stuck `processing` payments)
+        PAYMENT_RECONCILE_INTERVAL_SECONDS: intInRange(5, 300)({ default: 30 }),
     },
     { reporter: namesOnlyReporter },
 );
