@@ -4,6 +4,7 @@ import { HoldEndedError } from '../../holds/service/index.js';
 import { paymentsService } from '../service/index.js';
 import { FakePaymentProvider } from '../provider/fakeProvider.js';
 import { setPaymentProvider } from '../provider/selectProvider.js';
+import { captureLogs } from '../../../tests/logCapture.js';
 import {
     CARD,
     anonClient,
@@ -311,6 +312,70 @@ describe('POST /holds/:id/payments: the provider', () => {
         await startPay(c.buyer.client, c.hold.id, CARD).expect(201);
         expect(await paymentDocs()).toHaveLength(2);
     });
+
+    it('is 422 for a total below the smallest amount the provider accepts, and the buyer can try again', async () => {
+        const c = await checkout();
+        kit.fake.rejectNext('amount_too_small');
+
+        const res = await startPay(c.buyer.client, c.hold.id, CARD).expect(422);
+
+        expect((res.body as { errors: Record<string, string> }).errors.amount).toMatch(/smallest/);
+        const [attempt] = await paymentDocs();
+        expect(attempt).toMatchObject({ status: 'failed', failureCode: 'amount_too_small' });
+        // no attempt is in flight: the hold is not leased and a new start is allowed
+        expect((await holdDoc(c.hold.id))?.status).toBe('active');
+        await startPay(c.buyer.client, c.hold.id, CARD).expect(201);
+        expect(await paymentDocs()).toHaveLength(2);
+    });
+
+    it.each([
+        [
+            'the attempt is no longer processing',
+            { status: 'failed', failureCode: 'payment_failed' },
+        ],
+        ['the attempt already has a provider id', { providerPaymentId: 'pay_other_1' }],
+    ])(
+        'stops the provider before it charges when the id save matches nothing: %s',
+        async (_name, change) => {
+            const c = await checkout();
+            const logs = captureLogs();
+            let confirmed = 0;
+            class Confirming extends FakePaymentProvider {
+                override async createPayment(
+                    ...args: Parameters<FakePaymentProvider['createPayment']>
+                ): ReturnType<FakePaymentProvider['createPayment']> {
+                    const made = await super.createPayment(...args);
+                    confirmed += 1;
+                    return made;
+                }
+            }
+            const provider = new Confirming();
+            // The attempt changes after it was saved and before the provider's id is saved
+            provider.onCreate = async () => {
+                const [row] = await paymentDocs();
+                await mongoose.connection
+                    .collection('payments')
+                    .updateOne({ _id: row?._id as mongoose.Types.ObjectId }, { $set: change });
+            };
+            setPaymentProvider(provider);
+
+            try {
+                const res = await startPay(c.buyer.client, c.hold.id, CARD).expect(201);
+
+                // the provider stopped at the id save: it never reached the charging step
+                expect(confirmed).toBe(0);
+                const [row] = await paymentDocs();
+                expect(paymentOfBody(res).id).toBe(String(row?._id));
+                expect(row?.providerPaymentId).toBe(
+                    'providerPaymentId' in change ? change.providerPaymentId : undefined,
+                );
+                expect(logs.text()).toContain('Payment provider call did not complete');
+                expect(logs.text()).not.toContain('pay_fake_');
+            } finally {
+                logs.restore();
+            }
+        },
+    );
 });
 
 describe('POST /holds/:id/payments: Idempotency-Key', () => {

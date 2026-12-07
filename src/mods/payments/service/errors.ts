@@ -28,3 +28,12 @@ export class IdempotencyKeyReusedError extends AppError {
         super(409, 'IDEMPOTENCY_KEY_REUSED', message);
     }
 }
+
+// The provider made a payment but our save of its id matched nothing (the attempt changed in
+// between). Internal: never sent to the client; the provider is stopped before it can charge.
+export class ProviderIdNotSavedError extends Error {
+    constructor() {
+        super('The provider payment id was not saved.');
+        this.name = 'ProviderIdNotSavedError';
+    }
+}
