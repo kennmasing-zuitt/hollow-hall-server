@@ -57,6 +57,12 @@ describe('email templates', () => {
         expect(text).toContain('My Bookings');
     });
 
+    it('links to the booking page for the ticket', () => {
+        const { text } = renderEmail(bookingEmail());
+
+        expect(text).toContain('Your ticket: https://hh.test/bookings/HHB-261206-0001');
+    });
+
     it('renders the password reset with the given link and 30 minutes', () => {
         const { subject, text } = renderEmail(
             resetEmail('mara@example.com', 'https://hh.test/reset-password#token=T1'),

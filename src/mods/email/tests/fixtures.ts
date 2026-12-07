@@ -17,6 +17,7 @@ export const bookingData: BookingConfirmationData = {
         { tierName: 'VIP', quantity: 1, unitPriceCentavos: 500000 },
     ],
     totalCentavos: 800100,
+    ticketUrl: 'https://hh.test/bookings/HHB-261206-0001',
 };
 
 export const bookingEmail = (to = 'mara@example.com'): EmailRequest => ({

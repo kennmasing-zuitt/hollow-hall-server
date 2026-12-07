@@ -2,8 +2,13 @@ import type { ClientSession } from 'mongoose';
 import { BookingModel } from '../booking.model.js';
 import type { BookingLineRecord, BookingRecord, BookingWithSecret } from '../booking.types.js';
 
-export type NewBooking = Omit<BookingWithSecret, '_id' | 'createdAt' | 'updatedAt' | 'items'> & {
+export type NewBooking = Omit<
+    BookingWithSecret,
+    '_id' | 'createdAt' | 'updatedAt' | 'items' | 'qrSecret'
+> & {
     items: BookingLineRecord[];
+    // Made at confirmation only; a failed booking (late payment) has none
+    qrSecret?: string;
 };
 
 // The model checks the order and the immutable fields. A second booking for the same hold,
