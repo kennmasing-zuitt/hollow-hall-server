@@ -51,6 +51,11 @@ async function startReplicaSet() {
         '--wiredTigerCacheSizeGB',
         '0.25',
         '--quiet',
+        // EBS-69: mongod writes a slow operation WITH its values (names, mobile) into the same log
+        // file as the API, and `flow logging` greps that file for sentinels. A slow first query
+        // made it fail by chance (seen once), so the slow-operation log is off for this private mongod.
+        '--slowms',
+        '600000',
     ]);
     const host = `127.0.0.1:${VERIFY_DB_PORT}`;
     for (let i = 0; i < 150; i++) {
