@@ -153,6 +153,77 @@ describe('PayMongoProvider.createPayment', () => {
     });
 });
 
+describe('PayMongoProvider.createPayment: an attach that times out (EBS-63 review F1)', () => {
+    it('hands the intent id to onIntent before attach, so a 503 on attach leaves an id to read', async () => {
+        const { provider, seen } = stub([{ json: intent() }, { status: 503 }]);
+        const saved: string[] = [];
+
+        const error = await provider
+            .createPayment({
+                ...input,
+                onIntent: (id) => {
+                    saved.push(id);
+                    // nothing has been attached yet when the id is saved
+                    expect(seen).toHaveLength(1);
+                },
+            })
+            .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ProviderUnavailableError);
+        expect(saved).toEqual(['pi_1']);
+        expect(seen.map((s) => s.url)).toEqual([
+            'https://api.paymongo.com/v1/payment_intents',
+            'https://api.paymongo.com/v1/payment_intents/pi_1/attach',
+        ]);
+    });
+
+    it('recovers: the saved intent is read, and shows what attach did', async () => {
+        const { provider } = stub([
+            { json: intent({ status: 'succeeded', payments: [{ id: 'pay_3' }] }) },
+        ]);
+
+        const read = await provider.retrieve('pi_1');
+
+        expect(read).toMatchObject({ id: 'pi_1', status: 'succeeded' });
+        expect(read.unattached).toBeUndefined();
+    });
+
+    it('an intent that was never attached is marked unattached; one with a payment is not', async () => {
+        const never = await stub([{ json: intent() }]).provider.retrieve('pi_1');
+        const paid = await stub([
+            { json: intent({ status: 'awaiting_payment_method', payments: [{ id: 'pay_1' }] }) },
+        ]).provider.retrieve('pi_1');
+
+        expect(never.unattached).toBe(true);
+        expect(paid.unattached).toBeUndefined();
+    });
+
+    it('the id is not saved when the intent was not made', async () => {
+        const { provider } = stub([{ status: 503 }]);
+        const saved: string[] = [];
+
+        await provider
+            .createPayment({ ...input, onIntent: (id) => void saved.push(id) })
+            .catch(() => undefined);
+
+        expect(saved).toEqual([]);
+    });
+
+    it('a failure to save the id stops the provider before attach', async () => {
+        const { provider, seen } = stub([{ json: intent() }]);
+
+        await expect(
+            provider.createPayment({
+                ...input,
+                onIntent: () => {
+                    throw new Error('db down');
+                },
+            }),
+        ).rejects.toThrow('db down');
+        expect(seen).toHaveLength(1);
+    });
+});
+
 describe('PayMongoProvider.retrieve and cancel', () => {
     it.each([
         [{ status: 'succeeded' }, 'succeeded', undefined],

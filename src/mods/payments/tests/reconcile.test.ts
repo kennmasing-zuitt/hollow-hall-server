@@ -3,6 +3,7 @@ import { holdsService, LEASE_MS } from '../../holds/service/index.js';
 import { tierCounts } from '../../holds/tests/holds.helpers.js';
 import { paymentsService } from '../service/index.js';
 import {
+    CARD,
     NOW_ALL,
     bookingDocs,
     checkout,
@@ -129,6 +130,72 @@ describe('reconcilePayments: an attempt with no provider id', () => {
         expect(await paymentDoc(started.id)).toMatchObject({ status: 'succeeded' });
         expect(typeof (await paymentDoc(started.id))?.providerPaymentId).toBe('string');
         expect(await bookingDocs()).toHaveLength(1);
+    });
+});
+
+describe('reconcilePayments: the answer to the last provider call is lost (EBS-63 review F1)', () => {
+    // PayMongo cannot search by our key; the attach times out after the card may be charged
+    it('the id saved before the charge lets reconcile settle it: a booking, never failed/not_started', async () => {
+        const c = await checkout(2);
+        kit.fake.searchable = false;
+        kit.fake.failNextCalls('attach');
+
+        const started = paymentOfBody(await startPay(c.buyer.client, c.hold.id, CARD).expect(201));
+        expect(started.status).toBe('processing');
+        expect(typeof (await paymentDoc(started.id))?.providerPaymentId).toBe('string');
+
+        const result = await paymentsService.reconcilePayments(NOW_ALL);
+        await waitForMail();
+
+        expect(result.settled).toBe(1);
+        expect(await paymentDoc(started.id)).toMatchObject({ status: 'succeeded' });
+        expect(await bookingDocs()).toHaveLength(1);
+        expect((await holdDoc(c.hold.id))?.status).toBe('paid');
+    });
+
+    it('when the hold ended before the lost answer was read, it is a late payment with a refund intent', async () => {
+        const c = await checkout(2);
+        kit.fake.searchable = false;
+        kit.fake.failNextCalls('attach');
+        const started = paymentOfBody(await startPay(c.buyer.client, c.hold.id, CARD).expect(201));
+        await setHold(c.hold.id, { expiresAt: new Date(Date.now() - LEASE_MS - 60_000) });
+        await holdsService.expireOverdue();
+        expect((await holdDoc(c.hold.id))?.status).toBe('expired');
+
+        await paymentsService.reconcilePayments(NOW_ALL);
+
+        expect((await paymentDoc(started.id))?.failureCode).not.toBe('not_started');
+        const bookings = await bookingDocs();
+        expect(bookings).toHaveLength(1);
+        expect(bookings[0]).toMatchObject({
+            status: 'failed',
+            refund: { status: 'pending', reason: 'late_payment' },
+        });
+    });
+});
+
+describe('reconcilePayments: a provider payment that was never attached', () => {
+    it('is left alone inside the grace time, then cancelled; the attempt fails and nothing is booked', async () => {
+        const c = await checkout();
+        kit.fake.unattached = true;
+        const started = paymentOfBody(
+            await startPay(c.buyer.client, c.hold.id, PENDING).expect(201),
+        );
+
+        const early = await paymentsService.reconcilePayments({
+            staleAfterMs: 0,
+            noRefGraceMs: 60_000,
+        });
+        expect(early.waiting).toBe(1);
+        expect(kit.fake.calls.some((call) => call.op === 'cancel')).toBe(false);
+
+        const late = await paymentsService.reconcilePayments(NOW_ALL);
+        expect(late.settled).toBe(1);
+        expect(await paymentDoc(started.id)).toMatchObject({
+            status: 'failed',
+            failureCode: 'cancelled',
+        });
+        expect(await bookingDocs()).toHaveLength(0);
     });
 });
 

@@ -44,15 +44,21 @@ export class FakePaymentProvider implements PaymentProvider {
     readonly refunds: ProviderRefund[] = [];
     // Answer reads with this amount (a tampered or mismatching provider answer)
     amountOverride?: number;
+    // false: findByKey finds nothing, as PayMongo cannot search by our key
+    searchable = true;
+    // true: a payment still waiting reads as never attached (PayMongo, attach never took effect)
+    unattached = false;
 
     constructor(options: FakeProviderOptions = {}) {
         this.methods = options.methods ?? ['gcash', 'maya', 'card'];
         this.onCreate = options.onCreate;
     }
 
-    // Makes the next `times` calls of `op` throw ProviderUnavailableError (a timeout), or `error`
+    // Makes the next `times` calls of `op` throw ProviderUnavailableError (a timeout), or `error`.
+    // `attach` fails inside createPayment AFTER the payment exists and its id went to `onIntent`:
+    // the buyer may have been charged and the answer is lost.
     failNextCalls(
-        op: 'capabilities' | 'createPayment' | 'retrieve' | 'cancel' | 'refund',
+        op: 'capabilities' | 'createPayment' | 'attach' | 'retrieve' | 'cancel' | 'refund',
         times = 1,
         error?: Error,
     ): void {
@@ -99,6 +105,7 @@ export class FakePaymentProvider implements PaymentProvider {
             eventId: `${payment.id}:${status}:${stored.reads}`,
             amountCentavos: this.amountOverride ?? payment.amountCentavos,
             ...(status === 'failed' ? { failureCode: stored.failureCode ?? 'payment_failed' } : {}),
+            ...(this.unattached && status === 'processing' ? { unattached: true } : {}),
         };
     }
 
@@ -147,6 +154,8 @@ export class FakePaymentProvider implements PaymentProvider {
         };
         this.byId.set(id, stored);
         this.byKey.set(input.idempotencyKey, id);
+        await input.onIntent?.(id);
+        this.maybeFail('attach');
         return { ...this.view(stored, 'processing'), redirectUrl: stored.payment.redirectUrl };
     }
 
@@ -160,6 +169,7 @@ export class FakePaymentProvider implements PaymentProvider {
 
     async findByKey(idempotencyKey: string): Promise<ProviderPayment | null> {
         this.calls.push({ op: 'findByKey', arg: idempotencyKey });
+        if (!this.searchable) return null;
         const id = this.byKey.get(idempotencyKey);
         return id ? this.retrieve(id) : null;
     }

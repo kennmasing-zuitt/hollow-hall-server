@@ -128,6 +128,10 @@ export class PayMongoProvider implements PaymentProvider {
         if (!id || typeof amount !== 'number') throw new ProviderUnavailableError();
         const { status, failureCode } = statusOf(attributes);
         const payments = Array.isArray(attributes.payments) ? attributes.payments : [];
+        const unattached =
+            str(attributes.status) === 'awaiting_payment_method' &&
+            status === 'processing' &&
+            payments.length === 0;
         const payment = obj(payments[0]);
         const redirectUrl = str(
             obj(attributes.next_action).redirect && obj(obj(attributes.next_action).redirect).url,
@@ -141,6 +145,7 @@ export class PayMongoProvider implements PaymentProvider {
             eventId: `${id}:${str(attributes.status) ?? 'unknown'}:${str(payment.id) ?? ''}`,
             ...(failureCode ? { failureCode } : {}),
             ...(redirectUrl ? { redirectUrl } : {}),
+            ...(unattached ? { unattached } : {}),
             ...(str(attributes.statement_descriptor)
                 ? { statementDescriptor: str(attributes.statement_descriptor) }
                 : {}),
@@ -183,6 +188,9 @@ export class PayMongoProvider implements PaymentProvider {
         const intentId = str(intentData.id);
         const clientKey = str(obj(intentData.attributes).client_key);
         if (!intentId || !clientKey) throw new ProviderUnavailableError();
+        // Save the id before the first call that can charge (attach). A timeout on attach then
+        // leaves an intent that reconcile reads, never a lost payment.
+        await input.onIntent?.(intentId);
 
         // A card brings its payment method id; an e-wallet method is made here, from nothing
         let paymentMethod = input.token;
@@ -220,10 +228,9 @@ export class PayMongoProvider implements PaymentProvider {
         );
     }
 
-    // PayMongo cannot list intents by our metadata, so there is nothing to find.
-    // TODO(EBS-63): a crash between the provider call and saving its id leaves the attempt
-    // without an id; reconcile then ends it as failed. Revisit when the proof run shows whether
-    // PayMongo can search by metadata.
+    // PayMongo cannot list intents by our metadata, so there is nothing to find. It does not need
+    // to: createPayment hands the intent id to `onIntent` before it attaches a payment method, so
+    // an attempt with no id has never been attached and nothing was charged.
     async findByKey(): Promise<ProviderPayment | null> {
         return null;
     }

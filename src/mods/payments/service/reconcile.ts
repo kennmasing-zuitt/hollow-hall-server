@@ -29,7 +29,9 @@ export interface ReconcileResult {
 // still `processing` and settles them from the verified answer (settleFromProvider). It also ends
 // what would never end by itself:
 //   - an attempt that has no provider id after the grace time: the provider is asked by our
-//     idempotency key; no answer means it never reached the provider, so it fails (`not_started`);
+//     idempotency key; no answer means it never reached the provider, so it fails (`not_started`).
+//     The id is saved before the provider can charge (onIntent), so no id means no charge;
+//   - an attempt whose provider payment was never attached after the grace time: cancelled;
 //   - an attempt whose hold ended more than 15 minutes ago (the payment lease ran out, so the hold
 //     may end now): the provider is asked to cancel it. A success that still comes back is a late
 //     payment: refund intent, never a booking (statechart rule 4).
@@ -85,12 +87,31 @@ async function reconcileOne(
     }
 
     let observed: ProviderPayment = await provider.retrieve(providerPaymentId);
-    if (observed.status === 'processing' && (await leaseRanOut(payment, now))) {
+    if (
+        observed.status === 'processing' &&
+        (await shouldCancel(payment, observed, now, noRefGraceMs))
+    ) {
         observed = await provider.cancel(providerPaymentId);
     }
     if (observed.status === 'processing') return 'waiting';
     const { won } = await settleFromProvider(id, observed, now);
     return won ? 'settled' : 'waiting';
+}
+
+// Cancel what can no longer end well: the lease ran out, or the provider holds a payment that was
+// never attached (the attach failed or never ran) and the grace time has passed. A cancelled
+// payment cannot be attached later, so this cannot lose a charge; a payment that did succeed
+// answers the cancel with its real status.
+async function shouldCancel(
+    payment: PaymentRecord,
+    observed: ProviderPayment,
+    now: Date,
+    noRefGraceMs: number,
+): Promise<boolean> {
+    if (observed.unattached && now.getTime() - payment.createdAt.getTime() >= noRefGraceMs) {
+        return true;
+    }
+    return leaseRanOut(payment, now);
 }
 
 // The hold of the attempt ended, and 15 minutes past its deadline have gone by

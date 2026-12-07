@@ -14,6 +14,11 @@ export interface CreatePaymentInput {
     // Our HHP reference, shown on the buyer's statement and in the provider dashboard
     reference: string;
     description: string;
+    // Called with the provider's payment id as soon as it exists and BEFORE anything that can
+    // charge the buyer. The caller saves the id there, so an answer lost after the charge (a
+    // timeout on the last call) still leaves an id for reconcile to read. If it throws, the
+    // provider stops before it charges.
+    onIntent?: (providerPaymentId: string) => void | Promise<void>;
 }
 
 export type ProviderStatus = 'processing' | 'succeeded' | 'failed';
@@ -30,6 +35,9 @@ export interface ProviderPayment {
     // E-wallets: where the buyer approves the payment
     redirectUrl?: string;
     statementDescriptor?: string;
+    // True when the provider holds a payment that was never attached to a payment method and has
+    // no payment: nothing was charged, and the buyer can no longer pay it once it is cancelled
+    unattached?: boolean;
 }
 
 export interface RefundInput {
@@ -74,7 +82,8 @@ export interface PaymentProvider {
     capabilities(): Promise<PaymentMethod[]>;
     createPayment(input: CreatePaymentInput): Promise<ProviderPayment>;
     retrieve(providerPaymentId: string): Promise<ProviderPayment>;
-    // Looks an attempt up by our idempotency key; null when the provider has none or cannot search
+    // Looks an attempt up by our idempotency key; null when the provider has none or cannot search.
+    // Providers that cannot search rely on `onIntent` having saved the id
     findByKey(idempotencyKey: string): Promise<ProviderPayment | null>;
     // Ends an attempt the buyer never finished; the answer says what the provider holds now
     cancel(providerPaymentId: string): Promise<ProviderPayment>;

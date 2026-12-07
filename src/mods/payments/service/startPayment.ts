@@ -123,6 +123,11 @@ export async function startPayment(
             ...(input.method === 'card' ? { token: input.token } : {}),
             reference: saved.ref,
             description: `Hollow Hall tickets: ${hold.event.title}`,
+            // Saved before the provider can charge: if the answer is lost after that, reconcile
+            // still reads this payment. A failed save stops the provider before it charges.
+            onIntent: async (providerPaymentId) => {
+                await paymentsRepository.setProviderRef(saved._id, providerPaymentId);
+            },
         });
         redirectUrl = provided.redirectUrl;
         await paymentsRepository.setProviderRef(saved._id, provided.id);
