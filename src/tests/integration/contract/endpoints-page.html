@@ -1,0 +1,376 @@
+<!--
+    Extract of the Confluence page "Hollow Hall — REST API endpoints" (space EBS, page 28934155),
+    version 5 (2026-12-07), saved by EBS-69 so `npm run verify -- contract-check` and the Vitest file
+    contractPage.test.ts compare the endpoint inventory without network access.
+    Method, Path and Access are copied from the page's endpoint tables. The Request column is left
+    out and the Responses column is cut to the success status. Refresh this file from the page when
+    the page version changes; never edit it to make a check pass.
+-->
+<h2>Endpoints (41)</h2>
+<h3>Auth</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/auth/csrf</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/auth/me</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/auth/sign-in</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/auth/lookup</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/auth/register</code></td>
+            <td>Public</td>
+            <td>201</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/auth/sign-out</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/auth/forgot-password</code></td>
+            <td>Public; CSRF required</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/auth/reset-password</code></td>
+            <td>Public; CSRF required</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Account</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/account/profile</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>PATCH</code></td>
+            <td><code>/account/profile</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/account/profile/photo</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Events</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/events</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/events/search</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/events/pick</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/events/:id</code></td>
+            <td>Public</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Holds</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/holds</code></td>
+            <td>Signed in</td>
+            <td>201</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/holds/:id</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>PUT</code></td>
+            <td><code>/holds/:id</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>DELETE</code></td>
+            <td><code>/holds/:id</code></td>
+            <td>Signed in</td>
+            <td>204</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/holds/:id/payment-options</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Payments</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/holds/:id/payments</code></td>
+            <td>Signed in</td>
+            <td>201</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/payments/:id</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Enquiries</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/enquiries</code></td>
+            <td>Signed in</td>
+            <td>201</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Bookings</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/bookings</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/bookings/:id</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/bookings/:id/cancel</code></td>
+            <td>Signed in</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Admin: events</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/events</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/admin/events</code></td>
+            <td>Admin only</td>
+            <td>201</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/events/pick</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/events/:id</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>PATCH</code></td>
+            <td><code>/admin/events/:id</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/admin/events/:id/publish</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/admin/events/:id/cancel</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Admin: bookings</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/bookings</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/bookings/export</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/bookings/:id</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Admin: refunds</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/refunds</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/admin/refunds/:id/retry</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+    </tbody>
+</table>
+<h3>Admin: enquiries</h3>
+<table>
+    <tbody>
+        <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Access</th>
+            <th>Responses</th>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/enquiries</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>GET</code></td>
+            <td><code>/admin/enquiries/:id</code></td>
+            <td>Admin only</td>
+            <td>200</td>
+        </tr>
+        <tr>
+            <td><code>POST</code></td>
+            <td><code>/admin/enquiries/:id/replies</code></td>
+            <td>Admin only</td>
+            <td>201</td>
+        </tr>
+    </tbody>
+</table>
