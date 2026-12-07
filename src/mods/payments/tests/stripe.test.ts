@@ -45,6 +45,7 @@ const intent = (extra: Record<string, unknown> = {}, id = 'pi_1') => ({
 });
 
 const input: CreatePaymentInput = {
+    attemptId: 'attempt-1',
     idempotencyKey: 'idem-1',
     amountCentavos: 150_000,
     currency: 'PHP',
@@ -116,7 +117,7 @@ describe('StripeProvider.createPayment', () => {
         const [create, confirm] = seen;
         expect(create?.url).toBe('https://api.stripe.com/v1/payment_intents');
         expect(create?.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
-        expect(create?.headers['Idempotency-Key']).toBe('idem-1:intent');
+        expect(create?.headers['Idempotency-Key']).toBe('attempt-1:intent');
         expect(create?.headers.Authorization).toBe(`Bearer ${KEY}`);
         expect(create?.form).toEqual({
             amount: '150000',
@@ -129,7 +130,7 @@ describe('StripeProvider.createPayment', () => {
         });
         expect(Object.keys(create?.form ?? {}).join()).not.toContain('payment_method_types');
         expect(confirm?.url).toBe('https://api.stripe.com/v1/payment_intents/pi_1/confirm');
-        expect(confirm?.headers['Idempotency-Key']).toBe('idem-1:confirm');
+        expect(confirm?.headers['Idempotency-Key']).toBe('attempt-1:confirm');
         expect(confirm?.form).toEqual({ payment_method: 'pm_card_visa' });
         expect(payment).toMatchObject({
             id: 'pi_1',
@@ -137,6 +138,35 @@ describe('StripeProvider.createPayment', () => {
             amountCentavos: 150_000,
             currency: 'PHP',
         });
+    });
+
+    it('sends different Stripe keys for two attempts that share one client key', async () => {
+        const { provider, seen } = stub([
+            { json: intent() },
+            { json: intent({ status: 'succeeded' }) },
+            { json: intent({}, 'pi_2') },
+            { json: intent({ status: 'succeeded' }, 'pi_2') },
+        ]);
+
+        await provider.createPayment({ ...input, attemptId: 'attempt-A' });
+        await provider.createPayment({ ...input, attemptId: 'attempt-B' });
+
+        expect(seen.map((call) => call.headers['Idempotency-Key'])).toEqual([
+            'attempt-A:intent',
+            'attempt-A:confirm',
+            'attempt-B:intent',
+            'attempt-B:confirm',
+        ]);
+    });
+
+    it('sends the same Stripe keys when the same attempt is sent again', async () => {
+        const { provider, seen } = stub([{ json: intent() }, { json: intent() }]);
+
+        await provider.createPayment(input).catch(() => undefined);
+        await provider.createPayment(input).catch(() => undefined);
+
+        const keys = seen.map((call) => call.headers['Idempotency-Key']);
+        expect(keys[0]).toBe(keys[2]);
     });
 
     it('never confirms when onIntent throws (the id was not saved)', async () => {
@@ -323,9 +353,25 @@ describe('Stripe refunds', () => {
         });
 
         expect(seen[0]?.url).toBe('https://api.stripe.com/v1/refunds');
-        expect(seen[0]?.headers['Idempotency-Key']).toBe('refund-HHP-1');
+        expect(seen[0]?.headers['Idempotency-Key']).toBe('pi_1:refund-HHP-1');
         expect(seen[0]?.form).toEqual({ payment_intent: 'pi_1', amount: '150000' });
         expect(refund).toEqual({ id: 're_1', status: 'succeeded', amountCentavos: 150_000 });
+    });
+
+    it('keeps the refund key unique per payment intent, and the same on a retry', async () => {
+        const answer = { json: { id: 're_1', status: 'succeeded', amount: 100 } };
+        const { provider, seen } = stub([answer, answer, answer]);
+        const base = { amountCentavos: 100, idempotencyKey: 'refund-HHP-261207-0003-1' };
+
+        await provider.refund({ ...base, providerPaymentId: 'pi_A' });
+        await provider.refund({ ...base, providerPaymentId: 'pi_B' });
+        await provider.refund({ ...base, providerPaymentId: 'pi_A' });
+
+        const keys = seen.map((call) => call.headers['Idempotency-Key']);
+        expect(keys[0]).toContain('pi_A');
+        expect(keys[1]).toContain('pi_B');
+        expect(keys[0]).not.toBe(keys[1]);
+        expect(keys[2]).toBe(keys[0]);
     });
 
     it.each([

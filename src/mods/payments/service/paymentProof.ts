@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { PaymentMethod } from '../db/payment.types.js';
 import type { PaymentProvider } from '../provider/provider.types.js';
 
@@ -51,6 +53,7 @@ export async function runPaymentProof(
 
     const key = `proof-${Date.now()}`;
     const created = await provider.createPayment({
+        attemptId: randomUUID(),
         idempotencyKey: key,
         amountCentavos,
         currency: 'PHP',

@@ -121,6 +121,7 @@ export async function startPayment(
     let redirectUrl: string | undefined;
     try {
         const provided = await provider.createPayment({
+            attemptId: String(saved._id),
             idempotencyKey: saved.idempotencyKey,
             amountCentavos: saved.amountCentavos,
             currency: saved.currency,

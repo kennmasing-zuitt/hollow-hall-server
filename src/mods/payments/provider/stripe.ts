@@ -22,7 +22,8 @@ import {
 // is refused here and at start-up). Cards only, PHP. Payment intents with automatic payment
 // methods and redirects off (this account refuses `payment_method_types`): the buyer's browser
 // turns the card into a payment method id (`pm_...`) with Stripe.js and sends that id as `token`;
-// no card number reaches this server. Plain `fetch` with form-encoded bodies, no SDK. Every call
+// no card number reaches this server. Idempotency keys are built from ids that are unique in the
+// whole Stripe account (our attempt id, the pi_ id), never from keys that repeat across databases. Plain `fetch` with form-encoded bodies, no SDK. Every call
 // has a timeout, the idempotency key goes in the `Idempotency-Key` header, and Stripe's error
 // text is never kept: only our short codes leave this file.
 
@@ -117,7 +118,7 @@ export class StripeProvider implements PaymentProvider {
                 'automatic_payment_methods[enabled]': 'true',
                 'automatic_payment_methods[allow_redirects]': 'never',
             },
-            `${input.idempotencyKey}:intent`,
+            `${input.attemptId}:intent`,
         );
         const intentId = str(intent.id);
         if (!intentId) throw new ProviderUnavailableError();
@@ -129,7 +130,7 @@ export class StripeProvider implements PaymentProvider {
             'POST',
             `/v1/payment_intents/${encodeURIComponent(intentId)}/confirm`,
             { payment_method: input.token },
-            `${input.idempotencyKey}:confirm`,
+            `${input.attemptId}:confirm`,
         );
         return toStripePayment(confirmed);
     }
@@ -163,7 +164,10 @@ export class StripeProvider implements PaymentProvider {
                     'POST',
                     '/v1/refunds',
                     { payment_intent: input.providerPaymentId, amount: input.amountCentavos },
-                    input.idempotencyKey,
+                    // Stripe keeps keys account-wide for 24 hours; our refund keys repeat across
+                    // databases that share the account. The pi_ id is unique, and a retry of the
+                    // same refund still sends the same key.
+                    `${input.providerPaymentId}:${input.idempotencyKey}`,
                 ),
             );
         } catch (err) {

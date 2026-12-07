@@ -4,6 +4,10 @@ import type { PaymentMethod } from '../db/payment.types.js';
 // provider is called only outside MongoDB transactions, and only after the attempt is saved.
 
 export interface CreatePaymentInput {
+    // The id of our payment attempt (`payments._id`), unique everywhere and the same on a retry of
+    // the same attempt. Providers whose idempotency keys are shared by a whole account (Stripe)
+    // build them from this, because `idempotencyKey` is only unique per user inside our database.
+    attemptId: string;
     // Ours: the provider treats a repeat of the same key as the same attempt
     idempotencyKey: string;
     amountCentavos: number;
