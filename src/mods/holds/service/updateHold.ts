@@ -3,15 +3,16 @@ import { NotFoundError } from '../../../shared/errors/AppError.js';
 import { eventsService } from '../../events/service/index.js';
 import { holdsRepository } from '../db/repository/index.js';
 import { assertCheckoutOpen } from './checkoutGuard.js';
-import { HoldEndedError, TicketsUnavailableError } from './errors.js';
+import { HoldEndedError, HoldPaymentInProgressError, TicketsUnavailableError } from './errors.js';
 import { withLiveEvent, type HoldResult } from './holdResult.js';
+import { leaseHolds } from './paymentLease.js';
 import { normalizeLines, type LineInput } from './normalizeLines.js';
 import { priceLines } from './priceLines.js';
 
 // Changes the tickets of an active hold. The tiers are priced again from the event, the stock
 // moves by the difference only (take more, give back less) and the hold is rewritten, all in one
 // transaction. `expiresAt` and `holdMinutes` never change. A hold that is released, expired,
-// overdue or paid is 410; an empty or too large order is 422 (the client calls DELETE to give
+// overdue or paid is 410; one with a payment in progress is 409; an empty or too large order is 422 (the client calls DELETE to give
 // everything back).
 export async function updateHold(
     userId: string,
@@ -23,6 +24,8 @@ export async function updateHold(
         const hold = await holdsRepository.findOwnedById(holdId, userId, session);
         if (!hold) throw new NotFoundError('Hold not found.');
         assertCheckoutOpen(hold, now);
+        // The amount of a payment in flight is fixed: the tickets cannot change under it
+        if (await leaseHolds(hold, session, now)) throw new HoldPaymentInProgressError();
 
         const event = await eventsService.getPublicEvent(String(hold.eventId), session);
         const held = new Map<string, number>();

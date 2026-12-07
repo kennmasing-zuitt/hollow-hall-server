@@ -22,6 +22,8 @@ export interface BookingConfirmationData {
     venue: Venue;
     lines: { tierName: string; quantity: number; unitPriceCentavos: number }[];
     totalCentavos: number;
+    // Link to the booking page (`${CLIENT_URL}/bookings/<ref>`): it shows the ticket after sign-in
+    ticketUrl: string;
 }
 
 export interface PasswordResetData {

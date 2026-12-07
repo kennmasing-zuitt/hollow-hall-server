@@ -9,6 +9,7 @@ import { errorHandler } from '../middleware/errorHandler.js';
 import { notFound } from '../middleware/notFound.js';
 import { corsOptions } from '../config/cors.js';
 import { env } from '../config/env.js';
+import { validatePaymentConfig } from '../config/payments.js';
 import { sessionOptions, validateSessionConfig } from '../config/session.js';
 import { createSessionStore } from '../session/store.js';
 import { requireCsrf } from '../middleware/csrf.js';
@@ -28,6 +29,7 @@ export function createApp({
 }: { mods?: AppModule[]; sessionStore?: Store } = {}): express.Express {
     // Fail at start-up, before anything is mounted
     validateSessionConfig();
+    validatePaymentConfig();
     validateModules(mods);
 
     const app = express();

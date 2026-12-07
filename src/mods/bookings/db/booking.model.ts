@@ -139,7 +139,9 @@ export const BookingSchema = new Schema(
         // Private. Made once at confirmation. The ticket QR text `HHB1:<ref>.<qrSecret>` goes
         // only to the booking's owner: never into a list, a CSV, a log or an e-mail.
         qrSecret: { type: String, immutable: true, select: false, match: QR_SECRET },
-        confirmationEmail: { type: ConfirmationEmailSchema, required: true },
+        // Only a confirmed booking is e-mailed; a failed one (a late payment kept for its refund)
+        // has none
+        confirmationEmail: { type: ConfirmationEmailSchema },
         confirmedAt: { type: Date },
         cancelledAt: { type: Date },
         refund: { type: RefundSchema },
@@ -154,6 +156,9 @@ BookingSchema.pre('validate', function () {
     }
     if (this.isNew && this.status === 'confirmed' && !this.qrSecret) {
         this.invalidate('qrSecret', 'A confirmed booking needs its ticket code.');
+    }
+    if (this.isNew && this.status === 'confirmed' && !this.confirmationEmail) {
+        this.invalidate('confirmationEmail', 'A confirmed booking needs its confirmation e-mail.');
     }
 });
 

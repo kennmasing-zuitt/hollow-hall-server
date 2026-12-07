@@ -5,6 +5,7 @@ import startExpress from './core/loaders/startExpress.js';
 import { checkDatabaseReady } from './core/db/readiness.js';
 import { env } from './core/config/env.js';
 import { startHoldExpiryTimer } from './mods/holds/service/index.js';
+import { startPaymentReconcileTimer, waitForConfirmations } from './mods/payments/service/index.js';
 import { enquiriesService } from './mods/enquiries/service/index.js';
 
 const server = await startServer({
@@ -20,5 +21,13 @@ if (server) {
     const holdExpiry = startHoldExpiryTimer({
         intervalMs: env.HOLD_EXPIRY_INTERVAL_SECONDS * 1000,
     });
-    gracefulShutdown(server, () => holdExpiry.stop());
+    // Payment reconcile (EBS-63): settles attempts the client no longer polls, ends stuck ones
+    const paymentReconcile = startPaymentReconcileTimer({
+        intervalMs: env.PAYMENT_RECONCILE_INTERVAL_SECONDS * 1000,
+    });
+    gracefulShutdown(server, async () => {
+        await Promise.all([holdExpiry.stop(), paymentReconcile.stop()]);
+        // Confirmation e-mails started after a payment settled finish before MongoDB closes
+        await waitForConfirmations();
+    });
 }

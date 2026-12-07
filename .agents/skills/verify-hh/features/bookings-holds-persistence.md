@@ -44,5 +44,5 @@ npm run test:run -- src/mods/holds src/mods/bookings src/core/tests/allocateRef.
 - `bookings.qrSecret` has `select: false`. Only `findOwnedByRefWithSecret` returns it. Never add it to a list, a CSV, a log or an e-mail. There is no QR code-check route in the 41 endpoints; if a ticket ever adds one, that ticket must give it its own rate limit.
 - `immutable` on a parent path does not cover a nested update such as `event.title` or `items.0.qty`: every field of the event snapshot and of a line is marked on its own.
 - `convertHold`, `endHold` and `allocateRef` never open a transaction and never call a provider or SMTP. The caller opens `withTransaction` (EBS-61, EBS-62, EBS-63).
-- `endHold` does not yet skip a hold whose payment is `processing` (payment lease): TODO(EBS-63).
+- `endHold` skips a hold whose payment attempt is `processing` until 15 minutes past `expiresAt` (payment lease, EBS-63): see [Payments](payments.md). Failed bookings (late payments) are made by `recordLatePayment`.
 - `up` still starts Chrome (verify-core v1 behaviour, not changed here).

@@ -25,6 +25,7 @@ export function renderBookingConfirmation(data: BookingConfirmationData): Render
             ...lines,
             `Total paid: ${formatPesos(data.totalCentavos)}`,
             '',
+            `Your ticket: ${data.ticketUrl}`,
             'Open My Bookings in Hollow Hall to see your ticket QR code. We do not send it by email.',
             '',
             'Hollow Hall',

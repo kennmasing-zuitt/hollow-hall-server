@@ -16,6 +16,7 @@ import { eventsFlow, seedEvents } from './flows/events.mjs';
 import { EVENT_IDS, buildHoldsEvent } from './fixtures/events.mjs';
 import { holdExpiryFlow } from './flows/hold-expiry.mjs';
 import { holdsFlow } from './flows/holds.mjs';
+import { paymentsFlow } from './flows/payments.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILL = join('.agents', 'skills', 'verify-hh');
@@ -34,6 +35,12 @@ const SERVER_ENV = {
     LOOKUP_RATE_LIMIT_MAX: '10000',
     FORGOT_PASSWORD_EMAIL_LIMIT: '10000',
     FORGOT_PASSWORD_IP_LIMIT: '10000',
+    // Payments (EBS-63): the local fake provider (charges nobody). Card and GCash only, so a Maya
+    // payment is the 422 case. The reconcile timer is as slow as allowed: the flow settles by
+    // reading, and `processing` attempts stay as they are.
+    PAYMENT_PROVIDER: 'fake',
+    FAKE_PAYMENT_METHODS: 'card,gcash',
+    PAYMENT_RECONCILE_INTERVAL_SECONDS: '300',
     PHOTO_DIR: '.verify/photos', // profile photos (EBS-57); `up` empties it, relative to the repo root
 };
 const DB_NAME = 'hollow-hall-verify';
@@ -2073,6 +2080,7 @@ export const FLOWS = {
     enquiries: enquiriesFlow({ withVerifyDb, signInAs, Browser, mail }),
     holds: holdsFlow({ withVerifyDb, signInAs, Browser }),
     'hold-expiry': holdExpiryFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
+    payments: paymentsFlow({ withVerifyDb, signInAs, Browser, mail, rootDir: ROOT }),
 };
 
 async function runFlow(name, state) {
@@ -2428,6 +2436,16 @@ export default {
             check: 'holds module mounted (reading and making a hold are 401 signed out)',
             ok: holdsGet.status === 401 && holdsPost.status === 401,
             detail: `GET /api/v1/holds/:id -> HTTP ${holdsGet.status}, POST /api/v1/holds -> HTTP ${holdsPost.status}`,
+        });
+        const payOptions = await browser.request(
+            'GET',
+            '/api/v1/holds/000000000000000000000000/payment-options',
+        );
+        const payRead = await browser.request('GET', '/api/v1/payments/000000000000000000000000');
+        checks.push({
+            check: 'payments module mounted (payment options and a payment are 401 signed out)',
+            ok: payOptions.status === 401 && payRead.status === 401,
+            detail: `GET /api/v1/holds/:id/payment-options -> HTTP ${payOptions.status}, GET /api/v1/payments/:id -> HTTP ${payRead.status}`,
         });
         const me = await browser.request('GET', '/api/v1/auth/me');
         const unsafe = await call(origin, 'POST', '/api/v1/auth/sign-out');

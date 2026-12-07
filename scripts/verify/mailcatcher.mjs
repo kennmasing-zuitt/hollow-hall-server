@@ -1,7 +1,8 @@
 // verify-hh: a small mail catcher for `up` (EBS-70). It is one more process of the stack group.
 // 1. An SMTP server on 127.0.0.1:MAIL_SMTP_PORT that keeps what it accepts. It never relays.
 // 2. A control API on 127.0.0.1:MAIL_CTL_PORT, used by `verify -- mail` and the flows:
-//    GET /messages            what was caught: to, from, subject, a hash and the length of the text
+//    GET /messages            what was caught: to, from, subject, a hash, the length of the text, and
+//                             `hasQrText` (does the text contain a `HHB1:` ticket QR text? EBS-63)
 //    DELETE /messages         forget them
 //    POST /refuse?on=true     refuse every recipient (550) until `on=false`
 // The text of a message is never returned, only its SHA-256 hash and its length.
@@ -39,6 +40,7 @@ const smtp = new SMTPServer({
                     subject: parsed.subject ?? '',
                     textSha256: createHash('sha256').update(text).digest('hex').slice(0, 16),
                     textLength: text.length,
+                    hasQrText: text.includes('HHB1:'),
                 });
                 done();
             },

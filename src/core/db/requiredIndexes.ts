@@ -118,4 +118,23 @@ export const REQUIRED_INDEXES: readonly RequiredIndex[] = [
         name: 'refund.status_1_refund.updatedAt_-1',
         key: { 'refund.status': 1, 'refund.updatedAt': -1 },
     },
+
+    // EBS-63, migration 0008: the attempts of one hold, one provider payment per provider id, one
+    // attempt per (user, Idempotency-Key), and the reconcile scan over `processing` attempts.
+    { collection: 'payments', name: 'holdId_1_createdAt_-1', key: { holdId: 1, createdAt: -1 } },
+    {
+        collection: 'payments',
+        name: 'provider_1_providerPaymentId_1',
+        key: { provider: 1, providerPaymentId: 1 },
+        unique: true,
+        partial: { providerPaymentId: { $type: 'string' } },
+    },
+    {
+        collection: 'payments',
+        name: 'userId_1_idempotencyKey_1',
+        key: { userId: 1, idempotencyKey: 1 },
+        unique: true,
+        partial: { idempotencyKey: { $type: 'string' } },
+    },
+    { collection: 'payments', name: 'status_1_updatedAt_1', key: { status: 1, updatedAt: 1 } },
 ];
