@@ -2,7 +2,14 @@ import { claimRefundAttempt } from './claimRefundAttempt.js';
 import { eventTotals } from './eventTotals.js';
 import { findByRef, findOwnedByRefWithSecret } from './findBooking.js';
 import { insertBooking } from './insertBooking.js';
-import { listOwned } from './listOwned.js';
+import {
+    cursorAdmin,
+    countAdmin,
+    countAllBookings,
+    distinctEvents,
+    listAdmin,
+} from './listAdmin.js';
+import { countOwned, listOwned } from './listOwned.js';
 import { countRefunds, findPendingRefunds, listRefunds } from './listRefunds.js';
 import { setConfirmationEmail } from './setConfirmationEmail.js';
 import { setRefundIntent } from './setRefundIntent.js';
@@ -11,6 +18,7 @@ import { settleRefund } from './settleRefund.js';
 
 export type { EventTotalsRow } from './eventTotals.js';
 export type { NewBooking } from './insertBooking.js';
+export type { AdminBookingFilter } from './listAdmin.js';
 export type { OwnedPage } from './listOwned.js';
 export type { RefundClaim } from './claimRefundAttempt.js';
 export type {
@@ -22,12 +30,18 @@ export type {
 
 export const bookingsRepository = {
     claimRefundAttempt,
+    countAdmin,
+    countAllBookings,
+    countOwned,
     countRefunds,
+    cursorAdmin,
+    distinctEvents,
     eventTotals,
     findPendingRefunds,
     findByRef,
     findOwnedByRefWithSecret,
     insertBooking,
+    listAdmin,
     listOwned,
     listRefunds,
     setConfirmationEmail,

@@ -3,6 +3,7 @@ import { atManila, buildBooking, newId, type BookingDoc } from '../../../tests/f
 import { buildRefund, buildPayment } from '../../../tests/fixtures/index.js';
 import type { BookingRecord } from '../db/booking.types.js';
 import {
+    toAdminBookingDetail,
     toBookingDetail,
     toBookingListItem,
     type BookingDetailView,
@@ -96,8 +97,8 @@ describe('booking DTOs', () => {
             inclusions: [],
         });
         expect(view.items).toEqual([
-            { tierId: 'ga', name: 'General Admission', qty: 2, unitPrice: 1500, inclusions: [] },
-            { tierId: 'vip', name: 'VIP', qty: 1, unitPrice: 4500, inclusions: ['Lounge access', 'Meet and greet'] },
+            { tierId: 'ga', name: 'General Admission', type: 'ga', qty: 2, unitPrice: 1500, lineTotal: 3000, inclusions: [] },
+            { tierId: 'vip', name: 'VIP', type: 'vip', qty: 1, unitPrice: 4500, lineTotal: 4500, inclusions: ['Lounge access', 'Meet and greet'] },
         ]); // prettier-ignore
         expect(view.event.venue).toBe('SMDC Festival Grounds, Parañaque');
         expect(view.event.city).toBe('Parañaque');
@@ -148,5 +149,25 @@ describe('booking DTOs', () => {
         // only a confirmed booking can be cancelled
         const pending = record({ status: 'pending', event: { ...buildBooking().event, startsAt } });
         expect(toBookingListItem(pending, new Date(cutoff.getTime() - 1)).cancellable).toBe(false);
+    });
+
+    it('an administrator view never has the QR code or the secret, whatever the booking', () => {
+        const booking = record();
+        const view = toAdminBookingDetail(booking);
+        const text = JSON.stringify(view);
+
+        expect(view).not.toHaveProperty('qrCode');
+        expect(text).not.toContain(SECRET);
+        expect(text).not.toContain('HHB1:');
+        expect(view.ref).toBe(booking.ref);
+        expect(view.items[0]?.lineTotal).toBe(3000);
+    });
+
+    it('works a line total out of whole centavos, so a fraction of a peso keeps its centavos', () => {
+        const items = [{ ...gaLine(3), type: 'ga' as const, unitPriceCentavos: 12_345 }];
+        const view = toBookingListItem(record({ items, qty: 3, totalCentavos: 37_035 }));
+
+        expect(view.items[0]).toMatchObject({ unitPrice: 123.45, lineTotal: 370.35, qty: 3 });
+        expect(view.total).toBe(370.35);
     });
 });

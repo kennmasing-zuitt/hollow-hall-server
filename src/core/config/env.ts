@@ -40,6 +40,9 @@ export const env = cleanEnv(
         CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
         AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
         LOOKUP_RATE_LIMIT_MAX: num({ default: 30 }),
+        // GET /bookings/:id returns the ticket QR text, so it has its own per-IP limit (EBS-64).
+        // TODO(EBS-64): Kenneth confirms the threshold (60 per 15 minutes per IP is the default).
+        BOOKING_LOOKUP_RATE_LIMIT_MAX: num({ default: 60 }),
         // Password reset (EBS-73): per email and per IP, per hour (ticket values).
         FORGOT_PASSWORD_EMAIL_LIMIT: num({ default: 3 }),
         FORGOT_PASSWORD_IP_LIMIT: num({ default: 10 }),
