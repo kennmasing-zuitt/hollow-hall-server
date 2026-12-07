@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/kennmasing-zuitt/hollow-hall-server/compare/v1.1.0...v1.2.0) (2026-12-07)
+
+
+### Features
+
+* **bookings:** customer and admin booking reads and CSV export (EBS-64) ([#27](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/27)) ([ef87c9e](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/ef87c9ec499dc739d40567a007974892a7f24325))
+* **bookings:** customer whole-booking cancel (EBS-66) ([#28](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/28)) ([76cad4d](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/76cad4d79aef77e6df2a2c343e3b7734da61fca2))
+* **events:** admin event cancel with refund fan-out (EBS-67) ([#29](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/29)) ([fbc9b63](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/fbc9b638476a098fa10226352915a7e0ed018649))
+* **holds:** create, read, change and release holds (EBS-61) ([#19](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/19)) ([218753b](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/218753bac6797ffdc6b54fc60e554f9a518767ec))
+* **holds:** hold expiry timer and durable recovery (EBS-62) ([#21](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/21)) ([3d0a046](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/3d0a046c3f6575ab567e9dc18ba8122cc16ed052))
+* **payments:** Stripe test provider and proof (EBS-63) ([#26](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/26)) ([fc5edf9](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/fc5edf980f19d50c18a9841042a007e7a2a6839f))
+* **payments:** test-provider payments and one booking confirmation (EBS-63) ([#23](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/23)) ([75c9d51](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/75c9d51a82e2dfa2d74ae1f91dbb5509954db491))
+* **refunds:** refund state, provider reconcile and admin retry (EBS-65) ([#24](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/24)) ([8edc376](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/8edc3764a8a9245002e20383d651e093ba7f43e2))
+
 ## [1.1.0](https://github.com/kennmasing-zuitt/hollow-hall-server/compare/v1.0.0...v1.1.0) (2026-12-06)
 
 
