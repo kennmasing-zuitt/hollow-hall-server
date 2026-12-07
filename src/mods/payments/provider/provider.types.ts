@@ -50,6 +50,8 @@ export interface ProviderRefund {
     id: string;
     status: 'pending' | 'succeeded' | 'failed';
     amountCentavos: number;
+    // One of our short codes, never provider text
+    failureCode?: string;
 }
 
 // The provider could not be reached or answered with an error. The outcome of the call is unknown
@@ -87,5 +89,8 @@ export interface PaymentProvider {
     findByKey(idempotencyKey: string): Promise<ProviderPayment | null>;
     // Ends an attempt the buyer never finished; the answer says what the provider holds now
     cancel(providerPaymentId: string): Promise<ProviderPayment>;
+    // The same key always names the same refund: a repeat of a send never refunds twice
     refund(input: RefundInput): Promise<ProviderRefund>;
+    // What the provider says about a refund it accepted (EBS-65)
+    retrieveRefund(providerRefundId: string): Promise<ProviderRefund>;
 }

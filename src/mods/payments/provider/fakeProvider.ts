@@ -41,7 +41,14 @@ export class FakePaymentProvider implements PaymentProvider {
     private readonly byKey = new Map<string, string>();
     private readonly failNext: { op: string; times: number; error?: Error }[] = [];
     readonly calls: { op: string; arg?: unknown }[] = [];
+    // Every distinct refund the provider made (one per idempotency key), with its status now
     readonly refunds: ProviderRefund[] = [];
+    private readonly refundByKey = new Map<string, ProviderRefund>();
+    private readonly refundById = new Map<string, ProviderRefund>();
+    private readonly lostAnswers: number[] = [];
+    private readonly failRefunds: number[] = [];
+    // true: a new refund stays `pending` until `resolveRefund()` (a provider that settles later)
+    pendingRefunds = false;
     // Answer reads with this amount (a tampered or mismatching provider answer)
     amountOverride?: number;
     // false: findByKey finds nothing, as PayMongo cannot search by our key
@@ -58,7 +65,14 @@ export class FakePaymentProvider implements PaymentProvider {
     // `attach` fails inside createPayment AFTER the payment exists and its id went to `onIntent`:
     // the buyer may have been charged and the answer is lost.
     failNextCalls(
-        op: 'capabilities' | 'createPayment' | 'attach' | 'retrieve' | 'cancel' | 'refund',
+        op:
+            | 'capabilities'
+            | 'createPayment'
+            | 'attach'
+            | 'retrieve'
+            | 'cancel'
+            | 'refund'
+            | 'retrieveRefund',
         times = 1,
         error?: Error,
     ): void {
@@ -74,6 +88,41 @@ export class FakePaymentProvider implements PaymentProvider {
         const stored = this.must(providerPaymentId);
         stored.outcome = outcome;
         stored.failureCode = failureCode;
+    }
+
+    // For tests that seed a payment straight into the database: makes the provider know a payment
+    // that succeeded, so it can be refunded
+    adopt(providerPaymentId: string, amountCentavos: number): void {
+        this.byId.set(providerPaymentId, {
+            payment: {
+                id: providerPaymentId,
+                status: 'succeeded',
+                amountCentavos,
+                currency: 'PHP',
+                eventId: `${providerPaymentId}:adopted`,
+            },
+            outcome: 'succeeded',
+            reads: 0,
+        });
+    }
+
+    // The next `times` new refunds are accepted and then reported `failed` (a bank that returns it)
+    failNextRefund(times = 1): void {
+        this.failRefunds.push(times);
+    }
+
+    // The next `times` refund calls are APPLIED and then fail with a timeout: the answer is lost,
+    // so the caller cannot tell whether the money moved (the same key must not refund twice)
+    loseNextRefundAnswers(times = 1): void {
+        this.lostAnswers.push(times);
+    }
+
+    // Decides a refund that is waiting (`pendingRefunds`)
+    resolveRefund(providerRefundId: string, outcome: 'succeeded' | 'failed'): void {
+        const refund = this.refundById.get(providerRefundId);
+        if (!refund) throw new Error(`Unknown fake refund ${providerRefundId}`);
+        refund.status = outcome;
+        if (outcome === 'failed') refund.failureCode = 'refund_failed';
     }
 
     // Makes the next createPayment refuse the request for good (nothing is charged)
@@ -189,6 +238,9 @@ export class FakePaymentProvider implements PaymentProvider {
     async refund(input: RefundInput): Promise<ProviderRefund> {
         this.calls.push({ op: 'refund', arg: input });
         this.maybeFail('refund');
+        // The same idempotency key is the same refund, however often it is sent
+        const known = this.refundByKey.get(input.idempotencyKey);
+        if (known) return this.answerRefund(known);
         const stored = this.must(input.providerPaymentId);
         if (
             stored.outcome !== 'succeeded' ||
@@ -196,12 +248,37 @@ export class FakePaymentProvider implements PaymentProvider {
         ) {
             throw new ProviderRejectedError('refund_refused');
         }
+        const failing = this.takeCount(this.failRefunds);
         const refund: ProviderRefund = {
             id: `re_fake_${randomUUID().replaceAll('-', '').slice(0, 12)}`,
-            status: 'succeeded',
+            status: failing ? 'failed' : this.pendingRefunds ? 'pending' : 'succeeded',
             amountCentavos: input.amountCentavos,
+            ...(failing ? { failureCode: 'refund_failed' } : {}),
         };
         this.refunds.push(refund);
-        return refund;
+        this.refundByKey.set(input.idempotencyKey, refund);
+        this.refundById.set(refund.id, refund);
+        return this.answerRefund(refund);
+    }
+
+    async retrieveRefund(providerRefundId: string): Promise<ProviderRefund> {
+        this.calls.push({ op: 'retrieveRefund', arg: providerRefundId });
+        this.maybeFail('retrieveRefund');
+        const refund = this.refundById.get(providerRefundId);
+        if (!refund) throw new ProviderUnavailableError('unknown refund');
+        return { ...refund };
+    }
+
+    // The answer to a send: lost (after the refund was made) when a test asked for it
+    private answerRefund(refund: ProviderRefund): ProviderRefund {
+        if (this.takeCount(this.lostAnswers)) throw new ProviderUnavailableError('fake timeout');
+        return { ...refund };
+    }
+
+    private takeCount(counts: number[]): boolean {
+        const index = counts.findIndex((n) => n > 0);
+        if (index < 0) return false;
+        counts[index] = (counts[index] ?? 1) - 1;
+        return true;
     }
 }

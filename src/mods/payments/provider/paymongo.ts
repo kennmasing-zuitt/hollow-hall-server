@@ -276,6 +276,15 @@ export class PayMongoProvider implements PaymentProvider {
                 )
             ).data,
         );
+        return this.toRefund(json);
+    }
+
+    async retrieveRefund(providerRefundId: string): Promise<ProviderRefund> {
+        const json = await this.call('GET', `/refunds/${encodeURIComponent(providerRefundId)}`);
+        return this.toRefund(obj(json.data));
+    }
+
+    private toRefund(json: JsonObject): ProviderRefund {
         const attributes = obj(json.attributes);
         const status = str(attributes.status);
         return {
