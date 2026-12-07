@@ -40,3 +40,25 @@ jobs:
             - run: npm run typecheck
             - run: npm run test:run
             - run: npm run build
+
+    # Builds the image (no push) and runs it against a MongoDB replica set (EBS-106)
+    docker:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v4
+            - name: Start MongoDB 8 replica set rs0
+              run: |
+                  docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+                  for i in $(seq 1 30); do
+                      docker exec mongo mongosh --quiet --eval \
+                          "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }; quit(db.hello().isWritablePrimary ? 0 : 1)" \
+                          && exit 0
+                      sleep 1
+                  done
+                  echo "MongoDB did not become primary" >&2
+                  docker logs mongo
+                  exit 1
+            - run: docker build -t hollow-hall-server:ci .
+            - run: scripts/ci/docker-smoke.sh hollow-hall-server:ci

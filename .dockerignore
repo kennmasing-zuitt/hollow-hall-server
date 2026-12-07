@@ -1,0 +1,19 @@
+# Keep secrets, local state, tests and tooling out of the build context.
+# package-lock.json, migrations/, migrate-mongo-config.js, tsconfig*.json and src/ must get through.
+.env*
+node_modules
+dist
+.verify
+.git
+.github
+.agents
+coverage
+var
+scripts
+**/tests
+**/*.test.ts
+*.log
+.DS_Store
+Dockerfile
+.dockerignore
+*.md

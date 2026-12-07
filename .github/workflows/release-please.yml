@@ -2,9 +2,17 @@ name: Release Please
 on:
     push:
         branches: [main]
+    # Rebuilds and publishes the image of an existing release tag (never overwrites a published tag)
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Release version without the v, for example 1.2.1
+                required: true
+                type: string
 
-# Opens or updates the release PR; when that PR is merged, tags the release and creates the
-# GitHub release. It builds, publishes and deploys nothing.
+# Opens or updates the release PR; when that PR is merged, tags the release, creates the GitHub
+# release and, in the same run, publishes the Docker image to GHCR. Tags made with GITHUB_TOKEN
+# start no other workflow, so the image job lives here. It deploys nothing.
 permissions:
     contents: write
     pull-requests: write
@@ -15,9 +23,66 @@ concurrency:
 
 jobs:
     release-please:
+        if: github.event_name == 'push'
         runs-on: ubuntu-latest
+        outputs:
+            release_created: ${{ steps.release.outputs.release_created }}
+            version: ${{ steps.release.outputs.version }}
+            tag_name: ${{ steps.release.outputs.tag_name }}
         steps:
             - uses: googleapis/release-please-action@v4
+              id: release
               with:
                   config-file: release-please-config.json
                   manifest-file: .release-please-manifest.json
+
+    publish:
+        needs: release-please
+        if: always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+        env:
+            IMAGE: ghcr.io/kennmasing-zuitt/hollow-hall-server
+            RELEASE_VERSION: ${{ needs.release-please.outputs.version }}
+            INPUT_VERSION: ${{ inputs.version }}
+        steps:
+            - name: Resolve version
+              run: |
+                  VERSION="${RELEASE_VERSION:-$INPUT_VERSION}"
+                  if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "Version must look like 1.2.3 (no v)" >&2
+                      exit 1
+                  fi
+                  echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+            - uses: actions/checkout@v4
+              with:
+                  ref: v${{ env.VERSION }}
+            - uses: docker/login-action@v3
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+            - name: Refuse to overwrite an existing image tag
+              run: |
+                  if out=$(docker buildx imagetools inspect "$IMAGE:$VERSION" 2>&1); then
+                      echo "$IMAGE:$VERSION already exists; published tags are never overwritten" >&2
+                      exit 1
+                  fi
+                  if ! grep -qiE 'not found|manifest unknown|name unknown' <<<"$out"; then
+                      echo "Could not check $IMAGE:$VERSION" >&2
+                      echo "$out" >&2
+                      exit 1
+                  fi
+                  echo "$IMAGE:$VERSION does not exist yet"
+            - uses: docker/setup-buildx-action@v3
+            - uses: docker/build-push-action@v6
+              with:
+                  context: .
+                  platforms: linux/amd64
+                  push: true
+                  tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+                  labels: |
+                      org.opencontainers.image.source=https://github.com/${{ github.repository }}
+                      org.opencontainers.image.version=${{ env.VERSION }}

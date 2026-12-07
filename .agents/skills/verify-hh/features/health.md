@@ -28,4 +28,5 @@ npm run verify -- flow smoke        # step "health"
 
 ## Gotchas
 
+- The Docker image `HEALTHCHECK` (EBS-106) and the CI job `docker` call `GET /health`, so keep it unversioned, unauthenticated and 200.
 - `up` uses this address as the instance `base`, so `doctor` fails "app answers" when `/health` breaks.
