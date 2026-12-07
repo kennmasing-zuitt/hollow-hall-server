@@ -9,8 +9,8 @@ export const EVENT_STATUSES = ['draft', 'on_sale', 'cancelled'] as const;
 export const VISIBILITIES = ['public', 'unlisted'] as const;
 export const TIER_TYPES = ['ga', 'vip', 'enquire'] as const;
 
-// TODO(EBS-59): the ERD says "fixed list" without values. These come from the client Home chips
-// ("Free" left out: there are no free events). Kenneth confirms.
+// The ERD says "fixed list" without values. These come from the client Home chips ("Free" left
+// out: there are no free events). Confirmed 2026-12-07 (EBS-105).
 export const EVENT_CATEGORIES = ['P-Pop', 'OPM', 'Bands', 'Comedy', 'Festivals'] as const;
 
 export const MAX_TIERS = 5;

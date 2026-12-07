@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../../core/loaders/app.js';
 import type { AppModule } from '../../../shared/shared.types.js';
 import { AUTH_BASE, AUTH_URLS } from '../rest/v1/paths.js';
@@ -56,5 +56,62 @@ describe(`POST ${AUTH_URLS.signIn} rate limit`, () => {
             .post(AUTH_URLS.signIn)
             .send({ email: testUser.email, password: testUser.password })
             .expect(200);
+    });
+});
+
+describe('sign-in limit of 10 failed tries per 15 minutes (EBS-105)', () => {
+    it('answers 401 for ten wrong passwords and 429 for the eleventh', async () => {
+        await registerTestUser();
+        const client = await csrfAgent(appWith(10));
+        const bad = () =>
+            client.post(AUTH_URLS.signIn).send({ email: testUser.email, password: 'WrongPass1!' });
+
+        const statuses: number[] = [];
+        for (let i = 0; i < 10; i++) statuses.push((await bad()).status);
+        const blocked = await bad();
+
+        expect(statuses).toEqual(Array(10).fill(401));
+        expect(blocked.status).toBe(429);
+        expect(blocked.body).toEqual({ message: 'Too many requests. Try again later.' });
+    });
+
+    it('does not count a correct sign-in between the failures', async () => {
+        await registerTestUser();
+        const client = await csrfAgent(appWith(10));
+        const bad = () =>
+            client.post(AUTH_URLS.signIn).send({ email: testUser.email, password: 'WrongPass1!' });
+
+        for (let i = 0; i < 9; i++) await bad().expect(401);
+        await client
+            .post(AUTH_URLS.signIn)
+            .send({ email: testUser.email, password: testUser.password })
+            .expect(200);
+        await client.csrf();
+
+        await bad().expect(401);
+        await bad().expect(429);
+    });
+});
+
+describe('AUTH_RATE_LIMIT_MAX default', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+    });
+
+    it('is 10 in production when the variable is not set', async () => {
+        vi.resetModules();
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('AUTH_RATE_LIMIT_MAX', '');
+        vi.stubEnv('SESSION_SECRET', 'x'.repeat(40));
+        vi.stubEnv('SMTP_HOST', 'smtp.example.com');
+        vi.stubEnv('SMTP_USER', 'user');
+        vi.stubEnv('SMTP_PASS', 'pass');
+        delete process.env.AUTH_RATE_LIMIT_MAX;
+
+        const { env } = await import('../../../core/config/env.js');
+
+        expect(env.AUTH_RATE_LIMIT_MAX).toBe(10);
+        expect(env.ENQUIRY_RATE_LIMIT_MAX).toBe(5);
     });
 });

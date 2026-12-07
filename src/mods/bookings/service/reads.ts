@@ -11,7 +11,7 @@ const HISTORY_STATUSES: readonly BookingStatus[] = ['confirmed', 'cancelled'];
 // The admin Bookings page shows 12 rows, like the other admin lists
 export const ADMIN_BOOKINGS_PAGE_SIZE = 12;
 
-// The most bookings one export may hold. TODO(EBS-64): Kenneth confirms the bound.
+// The most bookings one export may hold (10,000: confirmed 2026-12-07, EBS-105).
 export const EXPORT_MAX_BOOKINGS = 10_000;
 
 const notFound = (): NotFoundError => new NotFoundError('Booking not found.');
