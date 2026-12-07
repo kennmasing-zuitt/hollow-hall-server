@@ -33,6 +33,23 @@ describe('runPaymentProof (npm run payments:proof)', () => {
         ]);
     });
 
+    it('needs only the ways to pay it is told to need (Stripe: card only)', async () => {
+        const cardOnly = new FakePaymentProvider({ methods: ['card'] });
+
+        const asked = await runPaymentProof(cardOnly, {
+            cardToken: 'tok_test_ok_proof',
+            needed: ['card'],
+            sleep: noWait,
+        });
+        const defaults = await runPaymentProof(new FakePaymentProvider({ methods: ['card'] }), {
+            cardToken: 'tok_test_ok_proof',
+            sleep: noWait,
+        });
+
+        expect(asked).toMatchObject({ missingMethods: [], ok: true });
+        expect(defaults).toMatchObject({ missingMethods: ['gcash', 'maya'], ok: false });
+    });
+
     it('shortens provider ids', async () => {
         const result = await runPaymentProof(new FakePaymentProvider(), {
             cardToken: 'tok_test_ok_proof',

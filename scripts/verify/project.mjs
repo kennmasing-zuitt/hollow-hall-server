@@ -18,6 +18,7 @@ import { holdExpiryFlow } from './flows/hold-expiry.mjs';
 import { holdsFlow } from './flows/holds.mjs';
 import { paymentsFlow } from './flows/payments.mjs';
 import { refundsFlow } from './flows/refunds.mjs';
+import { stripeProofFlow } from './flows/stripe-proof.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILL = join('.agents', 'skills', 'verify-hh');
@@ -39,12 +40,66 @@ const SERVER_ENV = {
     // Payments (EBS-63): the local fake provider (charges nobody). Card and GCash only, so a Maya
     // payment is the 422 case. The reconcile timer is as slow as allowed: the flow settles by
     // reading, and `processing` attempts stay as they are.
+    // `up --provider stripe` (EBS-63) switches to Stripe test mode: see stripeSettings.
     PAYMENT_PROVIDER: 'fake',
     FAKE_PAYMENT_METHODS: 'card,gcash',
     PAYMENT_RECONCILE_INTERVAL_SECONDS: '300',
+    STRIPE_SECRET_KEY: '', // a key in the shell never reaches the server unless `--provider stripe`
     PHOTO_DIR: '.verify/photos', // profile photos (EBS-57); `up` empties it, relative to the repo root
 };
 const DB_NAME = 'hollow-hall-verify';
+
+// ---------- Stripe test mode (`up --provider stripe`, EBS-63) ----------
+
+const STRIPE_ENV_FILE = () =>
+    process.env.STRIPE_ENV_FILE ?? join(homedir(), '.config', 'hollow-hall', 'stripe-test.env');
+const STRIPE_TEST_KEY = /^(sk|rk|rkcs)_test_[A-Za-z0-9_]+$/;
+
+// The Stripe test key from the env file outside the repo. Presence and prefix are checked; the
+// value is returned to the caller and never printed, logged or put in an error.
+function readStripeKey() {
+    const file = STRIPE_ENV_FILE();
+    if (!existsSync(file)) {
+        throw new VerifyError(
+            'The Stripe test key file does not exist.',
+            'Create ~/.config/hollow-hall/stripe-test.env (STRIPE_SECRET_KEY=...) or set STRIPE_ENV_FILE.',
+        );
+    }
+    const line = readFileSync(file, 'utf8')
+        .split('\n')
+        .find((l) => l.startsWith('STRIPE_SECRET_KEY='));
+    const key = line
+        ?.slice('STRIPE_SECRET_KEY='.length)
+        .trim()
+        .replace(/^["']|["']$/g, '');
+    if (!key) throw new VerifyError('STRIPE_SECRET_KEY is not set in the Stripe env file.');
+    if (key.includes('_live_') || !STRIPE_TEST_KEY.test(key)) {
+        throw new VerifyError(
+            'STRIPE_SECRET_KEY is not a Stripe test key (sk_test_, rk_test_ or rkcs_test_).',
+            'Only test keys are used here.',
+        );
+    }
+    return key;
+}
+
+// The server settings of `--provider`. Stripe: the reconcile timers (payments and refunds) run
+// every 5 s, the smallest the API allows, so the proof does not wait.
+function providerSettings(name) {
+    if (name === undefined || name === 'fake') return { name: 'fake', env: {} };
+    if (name !== 'stripe') {
+        throw new VerifyError(`Unknown --provider "${name}".`, 'Use fake (default) or stripe.');
+    }
+    return {
+        name,
+        env: {
+            PAYMENT_PROVIDER: 'stripe',
+            STRIPE_SECRET_KEY: readStripeKey(),
+            PAYMENT_RECONCILE_INTERVAL_SECONDS: '5',
+        },
+    };
+}
+
+const serverProvider = () => readServer(ROOT).provider ?? 'fake';
 
 // Where `up` put the database, next to state.json.
 const serverFile = (root) => join(root, '.verify', 'server.json');
@@ -2083,6 +2138,14 @@ export const FLOWS = {
     'hold-expiry': holdExpiryFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     payments: paymentsFlow({ withVerifyDb, signInAs, Browser, mail, rootDir: ROOT }),
     refunds: refundsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
+    'stripe-proof': stripeProofFlow({
+        withVerifyDb,
+        signInAs,
+        Browser,
+        serverProvider,
+        readStripeKey,
+        rootDir: ROOT,
+    }),
 };
 
 async function runFlow(name, state) {
@@ -2222,7 +2285,7 @@ export default {
     name: 'hollow-hall-server',
     defaultWidths: '1440',
     help: [
-        'up [--no-build]                    also starts a private MongoDB replica set (rs0) for this instance',
+        'up [--no-build] [--provider fake|stripe]   also starts a private MongoDB replica set (rs0); --provider stripe uses the Stripe TEST key of ~/.config/hollow-hall/stripe-test.env (STRIPE_ENV_FILE) and 5 s reconcile timers',
         'api <METHOD> <path> [json] [--expect <status>] [--jar <name>] [--fresh] [--csrf none|stale|<value>] [--origin <url>] [--file <field>=<path>[;type=<mime>]]',
         '                                   call the running API with a cookie jar; a write first fetches the CSRF token; logged to the evidence folder',
         'sign-in-as <email> [--admin] [--jar <name>]   put a user and a session in the verify database and the signed cookie in the jar',
@@ -2234,6 +2297,8 @@ export default {
 
     // Builds dist/, starts mongod (rs0) and the built server in one process group on free ports.
     async startApp(instance, args) {
+        // Before the build: a missing or live key stops here, and the key is never printed
+        const provider = providerSettings(args.provider);
         // Fail before the build when there is no Chrome binary at all.
         if (!findChrome()) {
             throw new VerifyError(
@@ -2299,6 +2364,7 @@ export default {
             [join('scripts', 'verify', 'stack.mjs')],
             {
                 ...SERVER_ENV,
+                ...provider.env,
                 PORT: String(port),
                 SMTP_HOST: '127.0.0.1', // the verify mail catcher (mailcatcher.mjs)
                 SMTP_PORT: String(smtpPort),
@@ -2322,7 +2388,11 @@ export default {
         await waitForHttp(`http://127.0.0.1:${mailCtlPort}/messages`, 'The mail catcher');
         writeFileSync(
             serverFile(instance.root),
-            JSON.stringify({ mongoUri, mongod, dbPath, mailCtlPort, smtpPort }, null, 2) + '\n',
+            JSON.stringify(
+                { mongoUri, mongod, dbPath, mailCtlPort, smtpPort, provider: provider.name },
+                null,
+                2,
+            ) + '\n',
         );
         return { ...proc, base, revision };
     },
@@ -2345,6 +2415,35 @@ export default {
             ok: health.status === 200 && health.body?.status === 'ok',
             detail: `HTTP ${health.status}`,
         });
+        const provider = serverProvider();
+        if (provider === 'stripe') {
+            // Presence and prefix of the key are checked by `up`; here Stripe itself answers
+            let status = 'no answer';
+            try {
+                const res = await fetch('https://api.stripe.com/v1/payment_intents?limit=1', {
+                    headers: { Authorization: ['Bearer', readStripeKey()].join(' ') },
+                    signal: AbortSignal.timeout(10_000),
+                });
+                status = `HTTP ${res.status}`;
+                checks.push({
+                    check: 'payment provider is Stripe (test key accepted by Stripe)',
+                    ok: res.status === 200,
+                    detail: status,
+                });
+            } catch (err) {
+                checks.push({
+                    check: 'payment provider is Stripe (test key accepted by Stripe)',
+                    ok: false,
+                    detail: err instanceof VerifyError ? err.message : status,
+                });
+            }
+        } else {
+            checks.push({
+                check: 'payment provider is the local fake (charges nobody)',
+                ok: provider === 'fake',
+                detail: provider,
+            });
+        }
         const { mongoUri } = readServer(ROOT);
         let conn;
         try {

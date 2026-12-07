@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import mongoose from 'mongoose';
+import { setPaymentProvider } from '../provider/selectProvider.js';
+import { StripeProvider } from '../provider/stripe.js';
 import { captureLogs, expectNoSentinels, type LogCapture } from '../../../tests/logCapture.js';
 import {
     createdHold,
@@ -99,5 +101,53 @@ describe('payment log output', () => {
             `HHB1:`,
             String(booking?.qrSecret),
         ]);
+    });
+});
+
+const STRIPE_KEY = ['rkcs', 'test', 'SENTINELSTRIPEKEYebs63'].join('_');
+const STRIPE_TEXT = 'SENTINEL-STRIPE-ERROR-TEXT-ebs63';
+const STRIPE_CARD = 'pm_SENTINELSTRIPEMETHODebs63';
+
+// The Stripe adapter keeps its key, the payment method id and Stripe's own error text out of the
+// log, on a refused request, an unknown outcome and a failed read.
+describe('payment log output with Stripe', () => {
+    let logs: LogCapture;
+    beforeEach(() => {
+        logs = captureLogs();
+    });
+    afterEach(() => {
+        logs.restore();
+    });
+
+    it('logs no key, payment method id or Stripe text', async () => {
+        const answers: { status: number; json: unknown }[] = [
+            // capabilities
+            { status: 200, json: { data: [] } },
+            // hold 1: intent made, confirm answers 503 with text
+            { status: 200, json: { id: 'pi_log1', amount: 99_900, currency: 'php' } },
+            { status: 503, json: { error: { message: STRIPE_TEXT } } },
+            // hold 1 read: 500 with text
+            { status: 500, json: { error: { message: STRIPE_TEXT } } },
+            // hold 2: the first call is refused with text
+            { status: 400, json: { error: { code: 'amount_too_small', message: STRIPE_TEXT } } },
+        ];
+        const fetchStub = (async () => {
+            const answer = answers.shift() ?? { status: 500, json: {} };
+            return new Response(JSON.stringify(answer.json), { status: answer.status });
+        }) as typeof fetch;
+        setPaymentProvider(new StripeProvider({ secretKey: STRIPE_KEY, fetch: fetchStub }));
+        const event = await insertHoldEvent();
+        const buyer = await holdBuyer();
+        const body = { method: 'card', token: STRIPE_CARD };
+
+        const first = await createdHold(buyer.client, single(event, 'ga', 1));
+        const started = await startPay(buyer.client, first.id, body).expect(201);
+        await readPayment(buyer.client, paymentOfBody(started).id).expect(200);
+        const second = await createdHold(buyer.client, single(event, 'ga', 1));
+        await startPay(buyer.client, second.id, body).expect(422);
+
+        const text = logs.text();
+        expect(text).toContain('Payment provider call did not complete');
+        expectNoSentinels(text, [STRIPE_KEY, STRIPE_CARD, STRIPE_TEXT]);
     });
 });

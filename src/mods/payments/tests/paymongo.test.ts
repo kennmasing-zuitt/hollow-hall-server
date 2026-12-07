@@ -53,6 +53,7 @@ const intent = (attributes: Record<string, unknown> = {}, id = 'pi_1') => ({
 });
 
 const input: CreatePaymentInput = {
+    attemptId: 'attempt-1',
     idempotencyKey: 'idem-1',
     amountCentavos: 150_000,
     currency: 'PHP',

@@ -10,7 +10,12 @@ import { holdsService } from '../../holds/service/index.js';
 import type { PaymentMethod, PaymentRecord } from '../db/payment.types.js';
 import { paymentsRepository } from '../db/repository/index.js';
 import { ProviderRejectedError } from '../provider/provider.types.js';
-import { HoldPaidError, IdempotencyKeyReusedError, PaymentInProgressError } from './errors.js';
+import {
+    HoldPaidError,
+    IdempotencyKeyReusedError,
+    PaymentInProgressError,
+    ProviderIdNotSavedError,
+} from './errors.js';
 import { availableMethods, requireProvider } from './provider.js';
 import { failProcessing } from './settlePayment.js';
 
@@ -116,6 +121,7 @@ export async function startPayment(
     let redirectUrl: string | undefined;
     try {
         const provided = await provider.createPayment({
+            attemptId: String(saved._id),
             idempotencyKey: saved.idempotencyKey,
             amountCentavos: saved.amountCentavos,
             currency: saved.currency,
@@ -124,9 +130,12 @@ export async function startPayment(
             reference: saved.ref,
             description: `Hollow Hall tickets: ${hold.event.title}`,
             // Saved before the provider can charge: if the answer is lost after that, reconcile
-            // still reads this payment. A failed save stops the provider before it charges.
+            // still reads this payment. A save that fails or matches nothing (the attempt is no
+            // longer `processing`, or already has an id) stops the provider before it charges.
             onIntent: async (providerPaymentId) => {
-                await paymentsRepository.setProviderRef(saved._id, providerPaymentId);
+                if (!(await paymentsRepository.setProviderRef(saved._id, providerPaymentId))) {
+                    throw new ProviderIdNotSavedError();
+                }
             },
         });
         redirectUrl = provided.redirectUrl;
@@ -135,6 +144,12 @@ export async function startPayment(
         if (err instanceof ProviderRejectedError) {
             // The provider refused the request itself: nothing was charged
             await failProcessing(String(saved._id), err.failureCode, now);
+            if (err.failureCode === 'amount_too_small') {
+                throw new ValidationError(
+                    { amount: 'Below the smallest amount the payment provider accepts.' },
+                    'The total is below the smallest amount the payment provider accepts.',
+                );
+            }
         } else {
             // Unknown outcome (no answer, an error): the attempt stays `processing` and the
             // reconcile scan asks the provider. Only the error's name and frames are logged.
