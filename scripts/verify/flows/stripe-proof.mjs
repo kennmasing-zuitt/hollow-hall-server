@@ -8,9 +8,10 @@
 // PHP 10 hold refused as below Stripe's minimum (422), a declined card (`pm_card_chargeDeclined`,
 // failed), then the real payment with `pm_card_visa`, read until `succeeded` with a booking. It
 // reads the payment intent from Stripe (status, amount, currency) and checks our database. The
-// refund starts from an intent written into the verify database exactly as startRefund writes it
-// (no route starts a refund before EBS-66/67); sending it, the provider call and the `refunded`
-// read are the real path (the refund timer runs every 5 s). It then reads the refund from Stripe.
+// refund starts the way a buyer starts it: `POST /bookings/:id/cancel` (EBS-66) as the owner, no
+// database write. Sending it, the provider call and the `refunded` read are the real path (the
+// refund is sent in the background after the cancel; the refund timer runs every 5 s as the
+// fallback). It then reads the refund from Stripe. One payment and one refund, no bulk load.
 // Evidence goes to `stripe-proof.json` in the evidence folder: our references, shortened provider
 // ids, statuses, amounts and currency, from API reads only. The key is never printed, logged or
 // saved: the flow also looks for it in its own output and in the server log, and fails if found.
@@ -76,7 +77,7 @@ export function stripeProofFlow({
     const proof = {};
 
     return {
-        about: 'ONE Stripe TEST payment and ONE Stripe TEST refund through the API (needs `up --provider stripe`): options (stripe, card, testMode), GCash 422, PHP 10 below the minimum 422, declined card failed, pm_card_visa succeeded with one booking, Stripe says succeeded with our amount and PHP, refund started as startRefund writes it and sent by the refund timer, refunded in the admin list, Stripe says the refund succeeded; no key in the output or the server log',
+        about: 'ONE Stripe TEST payment and ONE Stripe TEST refund through the API (needs `up --provider stripe`): options (stripe, card, testMode), GCash 422, PHP 10 below the minimum 422, declined card failed, pm_card_visa succeeded with one booking, Stripe says succeeded with our amount and PHP, refund started by POST /bookings/:id/cancel (EBS-66) and sent to Stripe, refunded in the admin list, Stripe says the refund succeeded; no key in the output or the server log',
         steps: [
             {
                 name: 'the server runs with Stripe, and Stripe accepts the test key (HTTP 200 on a read)',
@@ -205,27 +206,12 @@ export function stripeProofFlow({
                     };
                 },
             }, // prettier-ignore
+            step('the buyer cancels the booking: POST /bookings/:id/cancel answers 200 and starts the refund (pending, or already refunded)', 'POST /api/v1/bookings/:id/cancel',
+                (ctx) => ['POST', `/api/v1/bookings/${ctx.bookingRef}/cancel`, {}, {}, { browser: 'cust' }], 200,
+                (b) => b?.booking?.status === 'cancelled' && ['pending', 'refunded'].includes(b.booking.refund?.status) &&
+                    b.booking.refund.attempts === 1 && b.booking.refund.amount === 1500 && b.booking.refund.reason === 'buyer_cancel'), // prettier-ignore
             {
-                name: 'start the refund as startRefund writes it (pending, buyer_cancel, key refund-<HHP>-1; no route starts one before EBS-66/67)',
-                custom: async (ctx) => {
-                    await withVerifyDb(async (db) => {
-                        if (db.databaseName !== 'hollow-hall-verify') throw new Error('Not the verify database.');
-                        const booking = await db.collection('bookings').findOne({ ref: ctx.bookingRef });
-                        const payment = await db.collection('payments').findOne({ _id: booking.paymentId });
-                        const at = new Date(Date.now() - 10 * 60_000); // old enough for the timer's scan
-                        await db.collection('bookings').updateOne(
-                            { ref: ctx.bookingRef },
-                            { $set: { status: 'cancelled', cancelledAt: at, refund: {
-                                status: 'pending', amountCentavos: payment.amountCentavos, reason: 'buyer_cancel',
-                                updatedAt: at, attempts: 1, paymentId: payment._id, idempotencyKey: `refund-${payment.ref}-1`,
-                            } } },
-                        );
-                    });
-                    return { ok: true };
-                },
-            }, // prettier-ignore
-            {
-                name: 'the refund timer sends it: GET /admin/refunds?status=refunded lists the booking (wait up to 40 s)',
+                name: 'the provider refund is sent: GET /admin/refunds?status=refunded lists the booking (wait up to 40 s)',
                 custom: async (ctx) => {
                     const read = () => ctx.admin.request('GET', REFUNDS);
                     const res = await until(read, (r) => r.body?.items?.some((i) => i.ref === ctx.bookingRef));

@@ -13,6 +13,8 @@ import { VerifyError, findChrome, freePort, sleep, sourceRevision, waitForHttp }
 import { adminEventsFlow } from './flows/admin-events.mjs';
 import { bookingsFlow } from './flows/bookings.mjs';
 import { bookingsCancelFlow } from './flows/bookings-cancel.mjs';
+import { contractFlow } from './flows/contract.mjs';
+import { contractCheck } from './contract-check.mjs';
 import { eventCancelFlow } from './flows/event-cancel.mjs';
 import { enquiriesFlow } from './flows/enquiries.mjs';
 import { eventsFlow, seedEvents } from './flows/events.mjs';
@@ -2145,6 +2147,7 @@ export const FLOWS = {
     bookings: bookingsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     'bookings-cancel': bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     'event-cancel': eventCancelFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
+    contract: contractFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     'stripe-proof': stripeProofFlow({
         withVerifyDb,
         signInAs,
@@ -2300,6 +2303,7 @@ export default {
         'seed-events [--holds]               replace the verify database events with the fixed set (EBS-58; ids in the events-public feature file); --holds adds the Verify Holds event (EBS-61)',
         'flow <name> | flow --list          run a whole API journey; results go to the evidence folder',
         'map-check                          feature map and flows cover every route (no instance needed)',
+        'contract-check [page.html]         compares the 41 pairs of src/tests/integration/contract/endpoints.ts with the saved Confluence page (default: the copy next to it; no instance needed)',
     ],
 
     // Builds dist/, starts mongod (rs0) and the built server in one process group on free ports.
@@ -2688,6 +2692,10 @@ export default {
 
         'map-check'(_args, { root }) {
             return mapCheck(root);
+        },
+
+        'contract-check'(args, { root }) {
+            return contractCheck(root, args._[0]);
         },
     },
 };
