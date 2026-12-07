@@ -10,7 +10,6 @@ jobs:
         env:
             NODE_ENV: test
             MONGO_URI: mongodb://localhost:27017/hollow-hall-test?replicaSet=rs0
-            JWT_SECRET: ci-only-secret-0123456789abcdef0123456789
             CORS_ORIGINS: http://localhost:5173
             API_RATE_LIMIT_MAX: 10000
             AUTH_RATE_LIMIT_MAX: 10000

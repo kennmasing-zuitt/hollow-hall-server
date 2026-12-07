@@ -21,7 +21,7 @@ Hollow Hall is not the group "Event Booking System". Do not copy decisions, code
 
 ## 3. Structure
 
-- One folder per domain in `src/mods/<domain>/`: `index.ts` (the `AppModule`), `db/` (model, types, `repository/`), `service/`, `rest/v1/` (`dto/`, `controllers/`, `*.routes.ts`), `rest/routes/paths.ts`, `tests/`. Follow the existing one-operation-per-file pattern.
+- One folder per domain in `src/mods/<domain>/`: `index.ts` (the `AppModule`), `db/` (model, types, `repository/`), `service/`, `rest/v1/` (`dto/`, `controllers/`, `*.routes.ts`, `paths.ts`), `tests/`. Follow the existing one-operation-per-file pattern.
 - Flow: route → controller → service → repository → model. Controllers handle HTTP and DTOs only. Services hold business rules. Repositories hold every database call and accept a transaction session.
 - One source of truth per concern: Mongoose schema = storage shape, Zod = input rules, DTO = public shape. Infer storage types from the schema; never return a raw document.
 - Register modules in `src/mods/index.ts`. Admin routes live in the owning domain (for example `events` exports public and admin routers sharing one service).
