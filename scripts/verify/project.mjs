@@ -17,6 +17,7 @@ import { EVENT_IDS, buildHoldsEvent } from './fixtures/events.mjs';
 import { holdExpiryFlow } from './flows/hold-expiry.mjs';
 import { holdsFlow } from './flows/holds.mjs';
 import { paymentsFlow } from './flows/payments.mjs';
+import { refundsFlow } from './flows/refunds.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILL = join('.agents', 'skills', 'verify-hh');
@@ -2081,6 +2082,7 @@ export const FLOWS = {
     holds: holdsFlow({ withVerifyDb, signInAs, Browser }),
     'hold-expiry': holdExpiryFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
     payments: paymentsFlow({ withVerifyDb, signInAs, Browser, mail, rootDir: ROOT }),
+    refunds: refundsFlow({ withVerifyDb, signInAs, Browser, rootDir: ROOT }),
 };
 
 async function runFlow(name, state) {

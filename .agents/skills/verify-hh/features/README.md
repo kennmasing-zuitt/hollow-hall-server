@@ -59,9 +59,13 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `GET /api/v1/holds/:id/payment-options`    | [Payments: options, start, settle](payments.md)        | EBS-63         |
 | `POST /api/v1/holds/:id/payments`          | [Payments: options, start, settle](payments.md)        | EBS-63         |
 | `GET /api/v1/payments/:id`                 | [Payments: options, start, settle](payments.md)        | EBS-63         |
+| `GET /api/v1/admin/refunds`                | [Admin: refunds and retry](admin-refunds.md)           | EBS-65         |
+| `POST /api/v1/admin/refunds/:id/retry`     | [Admin: refunds and retry](admin-refunds.md)           | EBS-65         |
 | `GET /api/v2/holds/:id/payment-options`    | [API versioning](api-versioning.md)                    | EBS-63         |
 | `POST /api/v2/holds/:id/payments`          | [API versioning](api-versioning.md)                    | EBS-63         |
 | `GET /api/v2/payments/:id`                 | [API versioning](api-versioning.md)                    | EBS-63         |
+| `GET /api/v2/admin/refunds`                | [API versioning](api-versioning.md)                    | EBS-65         |
+| `POST /api/v2/admin/refunds/:id/retry`     | [API versioning](api-versioning.md)                    | EBS-65         |
 | `GET /api/v1/auth/csrf`                    | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
 | `GET /api/v1/auth/me`                      | [Cookie session and CSRF](auth-session.md)             | EBS-56         |
 | `POST /api/v1/auth/sign-out`               | [Cookie session and CSRF](auth-session.md)             | EBS-56         |

@@ -47,6 +47,18 @@ export class ConflictError extends AppError {
     }
 }
 
+// A refusal the client tells apart by a short code in the body (`{ code, message }`), as the client
+// mocks do for a refund that cannot be retried. The status is 409. `clientCode` is a stable word,
+// never provider or database text.
+export class CodedConflictError extends AppError {
+    constructor(
+        public clientCode: string,
+        message: string,
+    ) {
+        super(409, 'CONFLICT', message);
+    }
+}
+
 // The thing was there but is no longer usable (a reset link that expired or was already used).
 export class GoneError extends AppError {
     constructor(message = 'Gone.') {
