@@ -45,4 +45,4 @@ npm run verify -- api DELETE /api/v1/holds/<id> --jar cust --expect 204   # no s
 - A hold can be overdue and still `active` for up to one interval (plus the run). Reads show `expired`, `PUT` is 410 and `DELETE` ends it, so only the stock waits for the timer.
 - `HOLD_EXPIRY_INTERVAL_SECONDS` outside 30 to 60 stops start-up with a names-only message. Tests do not start the timer; they call `expireOverdue` or `startHoldExpiryTimer` themselves.
 - A manual run leaves a backdated hold in the verify database. Run `flow holds` (it empties the holds) before `flow admin-events` or `flow enquiries`, which check that no hold exists.
-- TODO(EBS-63): `endHold` must skip a hold whose payment attempt is `processing` (15-minute cap) and payment start must write the hold document in its transaction.
+- Payment lease (EBS-63): `endHold` skips a hold whose payment attempt is `processing`, until `expiresAt` + 15 minutes; payment start writes the hold in its transaction (`touchActive`), so an expiry that commits first makes the start run again and answer 410. See [Payments](payments.md). The timer then reports such a hold as `skipped`.
