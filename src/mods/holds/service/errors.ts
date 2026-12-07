@@ -30,3 +30,10 @@ export class HoldQuantityError extends AppError {
         super(422, 'HOLD_QUANTITY', message, undefined, { [field]: message });
     }
 }
+
+// The hold cannot change while a payment for it is `processing`: the amount in flight is fixed.
+export class HoldPaymentInProgressError extends AppError {
+    constructor(message = 'A payment for this hold is in progress.') {
+        super(409, 'PAYMENT_IN_PROGRESS', message);
+    }
+}
