@@ -52,6 +52,7 @@ export function buildChanges(stored: EventRecord, patch: EventPatchData, now: Da
         if (key !== 'title' && cleared(value)) unset.push(key);
         else set[key] = value;
     }
+    let startChanged = false;
     for (const key of DATES) {
         const value = patch[key];
         if (value === undefined) continue;
@@ -67,9 +68,13 @@ export function buildChanges(stored: EventRecord, patch: EventPatchData, now: Da
             ) {
                 errors[key] = 'Pick a time in the future.';
             }
+            if (changed && key === 'startsAt') startChanged = true;
             set[key] = value;
         }
     }
+    // A moved start of an on-sale event opens a longer cancel window (EBS-105). A draft has no
+    // buyers, and a form that sends the same time back changes nothing.
+    if (startChanged && stored.status === 'on_sale') set.rescheduledAt = now;
     if (patch.goodToKnow) set.goodToKnow = { ...stored.goodToKnow, ...patch.goodToKnow };
     if (patch.lineup) set.lineup = { ...stored.lineup, ...patch.lineup };
     for (const key of VENUE_KEYS) {

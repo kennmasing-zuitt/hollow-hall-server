@@ -25,6 +25,7 @@ const MIGRATION_FILES = [
     '0006-holds-bookings-indexes.js',
     '0007-enquiries-indexes.js',
     '0008-payments-indexes.js',
+    '0009-events-rescheduled-at.js',
 ];
 
 const connections: mongoose.Connection[] = [];
@@ -240,6 +241,7 @@ describe('migrate down', () => {
         expect(await indexProblems(db)).toEqual([]);
 
         // migrate-mongo reverts one migration per call, the latest first
+        expect(await migrateDown(downUri)).toEqual(['0009-events-rescheduled-at.js']);
         expect(await migrateDown(downUri)).toEqual(['0008-payments-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await migrateDown(downUri)).toEqual(['0006-holds-bookings-indexes.js']);
@@ -261,7 +263,8 @@ describe('migration 0006', () => {
         const db = await open(uri);
         await migrateUp(uri);
 
-        // 0008 and 0007 come after it: take them down first, so 0006 runs down and up
+        // 0009, 0008 and 0007 come after it: take them down first, so 0006 runs down and up
+        expect(await migrateDown(uri)).toEqual(['0009-events-rescheduled-at.js']);
         expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0006-holds-bookings-indexes.js']);
@@ -280,6 +283,7 @@ describe('migration 0006', () => {
             '0006-holds-bookings-indexes.js',
             '0007-enquiries-indexes.js',
             '0008-payments-indexes.js',
+            '0009-events-rescheduled-at.js',
         ]);
         expect(await indexProblems(db)).toEqual([]);
     });
@@ -291,6 +295,7 @@ describe('migration 0007', () => {
         const db = await open(uri);
         await migrateUp(uri);
 
+        expect(await migrateDown(uri)).toEqual(['0009-events-rescheduled-at.js']);
         expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
         expect(await migrateDown(uri)).toEqual(['0007-enquiries-indexes.js']);
         const problems = await indexProblems(db);
@@ -306,6 +311,7 @@ describe('migration 0007', () => {
         expect(await migrateUp(uri)).toEqual([
             '0007-enquiries-indexes.js',
             '0008-payments-indexes.js',
+            '0009-events-rescheduled-at.js',
         ]);
         expect(await indexProblems(db)).toEqual([]);
     });
@@ -332,6 +338,7 @@ describe('migration 0008', () => {
             (await payments.indexes()).filter((i) => i.expireAfterSeconds !== undefined),
         ).toEqual([]);
 
+        expect(await migrateDown(uri)).toEqual(['0009-events-rescheduled-at.js']);
         expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
         const problems = await indexProblems(db);
         expect(problems).toHaveLength(4);
@@ -342,7 +349,27 @@ describe('migration 0008', () => {
         });
         expect(await migrateDown(uri)).toEqual(['0008-payments-indexes.js']);
 
-        expect(await migrateUp(uri)).toEqual(['0008-payments-indexes.js']);
+        expect(await migrateUp(uri)).toEqual([
+            '0008-payments-indexes.js',
+            '0009-events-rescheduled-at.js',
+        ]);
+        expect(await indexProblems(db)).toEqual([]);
+    });
+});
+
+describe('migration 0009', () => {
+    it('changes no data and no index, up or down (EBS-105)', async () => {
+        const uri = uriFor('mig9');
+        const db = await open(uri);
+        await migrateUp(uri);
+        await db.collection('events').insertOne({ title: 'Kept', startsAt: new Date() });
+        const indexesBefore = JSON.stringify(await db.collection('events').indexes());
+
+        expect(await migrateDown(uri)).toEqual(['0009-events-rescheduled-at.js']);
+        expect(await migrateUp(uri)).toEqual(['0009-events-rescheduled-at.js']);
+
+        expect(await db.collection('events').countDocuments()).toBe(1);
+        expect(JSON.stringify(await db.collection('events').indexes())).toBe(indexesBefore);
         expect(await indexProblems(db)).toEqual([]);
     });
 });

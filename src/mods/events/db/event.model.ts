@@ -129,6 +129,10 @@ export const EventSchema = new Schema(
         presentedBy: { type: String, trim: true, maxlength: 120 },
         description: { type: String, trim: true, maxlength: 200 },
         startsAt: { type: Date, required: [isPublished, 'Set the start time.'] },
+        // When the admin last changed `startsAt` of an on-sale event. Private: never in an API
+        // response. It only widens the buyer's cancel window after a reschedule (EBS-105, 1C).
+        // TODO(EBS-105): not in the approved ERD v7; the lead adds it to the ERD.
+        rescheduledAt: { type: Date },
         // Public `doorsAt`
         gatesAt: { type: Date },
         doorsLabel: { type: String, trim: true, maxlength: 40 },

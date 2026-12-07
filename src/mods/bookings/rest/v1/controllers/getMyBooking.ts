@@ -11,6 +11,9 @@ export const getMyBooking = async (req: Request, res: Response): Promise<void> =
     const ref = parseBookingRef(req.params.id);
     if (!ref) throw new NotFoundError('Booking not found.');
     const booking = await bookingsService.getMine(ref, user.id);
+    const deadlines = await bookingsService.cancelDeadlines([booking]);
     res.set('Cache-Control', 'no-store');
-    res.json({ booking: toBookingDetail(booking, user.id) });
+    res.json({
+        booking: toBookingDetail(booking, user.id, new Date(), deadlines(booking)),
+    });
 };

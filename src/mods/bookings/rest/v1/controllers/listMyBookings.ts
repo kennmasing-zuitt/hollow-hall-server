@@ -13,8 +13,9 @@ export const listMyBookings = async (req: Request, res: Response): Promise<void>
         user.id,
         query,
     );
+    const deadlines = await bookingsService.cancelDeadlines(items);
     res.json({
-        bookings: items.map((booking) => toBookingListItem(booking, now)),
+        bookings: items.map((booking) => toBookingListItem(booking, now, deadlines(booking))),
         page,
         pageSize,
         total,

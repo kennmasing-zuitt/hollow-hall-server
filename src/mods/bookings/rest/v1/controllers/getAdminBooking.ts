@@ -8,5 +8,7 @@ import { parseBookingRef } from '../dto/bookingRef.dto.js';
 export const getAdminBooking = async (req: Request, res: Response): Promise<void> => {
     const ref = parseBookingRef(req.params.id);
     if (!ref) throw new NotFoundError('Booking not found.');
-    res.json({ booking: toAdminBookingDetail(await bookingsService.getAdmin(ref)) });
+    const booking = await bookingsService.getAdmin(ref);
+    const deadlines = await bookingsService.cancelDeadlines([booking]);
+    res.json({ booking: toAdminBookingDetail(booking, new Date(), deadlines(booking)) });
 };

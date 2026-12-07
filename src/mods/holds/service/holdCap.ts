@@ -1,6 +1,7 @@
-import type { EventRecord } from '../../events/db/event.types.js';
-
-type CapEvent = Pick<EventRecord, 'startsAt' | 'tiers'>;
+interface CapEvent {
+    startsAt: Date;
+    tiers: readonly { id: string; salesEndAt?: Date | null | undefined }[];
+}
 
 // The latest moment a hold may last (EBS-105, Kenneth 2026-12-07): never past the earliest
 // applicable sales close of the tiers it holds, and where a tier has no close, never past the

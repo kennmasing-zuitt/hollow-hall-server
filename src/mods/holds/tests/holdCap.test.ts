@@ -18,7 +18,6 @@ import {
     expectConserved,
     holdBuyer,
     holdCount,
-    insertHoldEvent,
     postHold,
     remaining,
     single,
@@ -34,7 +33,6 @@ afterEach(() => {
 });
 
 const MIN = 60_000;
-const HOUR = 60 * MIN;
 const at = (minutes: number): Date => new Date(Date.now() + minutes * MIN);
 const lines = (...pairs: [string, number][]) => ({
     lines: pairs.map(([tierId, qty]) => ({ tierId, qty })),
