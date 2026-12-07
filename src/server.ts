@@ -6,6 +6,7 @@ import { checkDatabaseReady } from './core/db/readiness.js';
 import { env } from './core/config/env.js';
 import { startHoldExpiryTimer } from './mods/holds/service/index.js';
 import { startPaymentReconcileTimer, waitForConfirmations } from './mods/payments/service/index.js';
+import { startRefundTimer, waitForRefundSends } from './mods/refunds/service/index.js';
 import { enquiriesService } from './mods/enquiries/service/index.js';
 
 const server = await startServer({
@@ -25,8 +26,13 @@ if (server) {
     const paymentReconcile = startPaymentReconcileTimer({
         intervalMs: env.PAYMENT_RECONCILE_INTERVAL_SECONDS * 1000,
     });
+    // Refund reconcile (EBS-65): sends refund intents, reads back pending ones, recovers after a restart
+    const refundReconcile = startRefundTimer({
+        intervalMs: env.PAYMENT_RECONCILE_INTERVAL_SECONDS * 1000,
+    });
     gracefulShutdown(server, async () => {
-        await Promise.all([holdExpiry.stop(), paymentReconcile.stop()]);
+        await Promise.all([holdExpiry.stop(), paymentReconcile.stop(), refundReconcile.stop()]);
+        await waitForRefundSends();
         // Confirmation e-mails started after a payment settled finish before MongoDB closes
         await waitForConfirmations();
     });

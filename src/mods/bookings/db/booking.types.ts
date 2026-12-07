@@ -19,3 +19,13 @@ export interface BookingLineRecord {
     unitPriceCentavos: number;
     inclusions: string[];
 }
+
+// The embedded refund of a booking (one per booking, reused by every retry)
+export type RefundRecord = NonNullable<BookingRecord['refund']>;
+export type RefundStatus = RefundRecord['status'];
+// A booking as the admin refund list reads it: only what a row needs. Never the QR code, the
+// e-mail, the payment summary or the refund's provider id and idempotency key (the DTO drops those).
+export type RefundListRecord = Pick<BookingRecord, 'ref' | 'name' | 'totalCentavos'> & {
+    event: Pick<BookingRecord['event'], 'id' | 'title'>;
+    refund: RefundRecord;
+};

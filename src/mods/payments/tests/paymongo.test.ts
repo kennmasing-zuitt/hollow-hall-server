@@ -350,6 +350,26 @@ describe('PayMongoProvider: capabilities and refund', () => {
         expect(seen[1]?.headers['Idempotency-Key']).toBe('refund-1');
     });
 
+    it('reads a refund back by its id and maps pending, succeeded and failed', async () => {
+        const answer = (status: string): { json: unknown } => ({
+            json: { data: { id: 're_9', attributes: { status, amount: 50_000 } } },
+        });
+        const { provider, seen } = stub([
+            answer('pending'),
+            answer('succeeded'),
+            answer('failed'),
+            answer('something_new'),
+        ]);
+
+        const statuses = [];
+        for (let i = 0; i < 4; i += 1)
+            statuses.push((await provider.retrieveRefund('re_9')).status);
+
+        expect(statuses).toEqual(['pending', 'succeeded', 'failed', 'pending']);
+        expect(seen[0]?.url).toBe('https://api.paymongo.com/v1/refunds/re_9');
+        expect(seen[0]?.method).toBe('GET');
+    });
+
     it('failureCodeOf maps provider codes to the short codes the client knows', () => {
         expect(failureCodeOf({ code: 'card_declined' })).toBe('card_declined');
         expect(failureCodeOf({ code: 'insufficient_funds' })).toBe('insufficient_funds');

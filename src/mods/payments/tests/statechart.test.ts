@@ -3,6 +3,7 @@ import { bookingsService } from '../../bookings/service/index.js';
 import { holdsService, LEASE_MS } from '../../holds/service/index.js';
 import { expectConserved, tierCounts } from '../../holds/tests/holds.helpers.js';
 import { insertHoldEvent } from '../../holds/tests/holdRoutes.helpers.js';
+import { refundsService } from '../../refunds/service/index.js';
 import { paymentsService } from '../service/index.js';
 import {
     CARD,
@@ -143,6 +144,32 @@ describe('rule 4 MoneyIsAccounted: a success after the hold ended is refunded, n
         expect(await tierCounts(c.event._id)).toEqual(afterEnd);
         expect((await holdDoc(c.hold.id))?.status).toBe('expired');
         expect(kit.mailbox.messages).toHaveLength(0);
+        await expectConserved(c.event._id);
+    });
+});
+
+describe('rule 4 end state (EBS-65): the late money goes back', () => {
+    it('the refund intent of a late success is sent by the refund scan and ends refunded; the booking stays failed', async () => {
+        const c = await checkout(2);
+        const started = paymentOfBody(
+            await startPay(c.buyer.client, c.hold.id, PENDING).expect(201),
+        );
+        await setHold(c.hold.id, { expiresAt: new Date(Date.now() - LEASE_MS - 60_000) });
+        await c.buyer.client.delete(`/api/v1/holds/${c.hold.id}`).expect(204);
+        kit.fake.resolve(await providerIdOf(started.id), 'succeeded');
+        await readPayment(c.buyer.client, started.id).expect(200);
+        const afterEnd = await tierCounts(c.event._id);
+
+        const run = await refundsService.reconcile({ staleAfterMs: 0 });
+
+        expect(run).toMatchObject({ scanned: 1, settled: 1 });
+        const [booking] = await bookingDocs();
+        expect(booking).toMatchObject({
+            status: 'failed',
+            refund: { status: 'refunded', reason: 'late_payment', amountCentavos: 300_000 },
+        });
+        expect(kit.fake.refunds).toHaveLength(1);
+        expect(await tierCounts(c.event._id)).toEqual(afterEnd);
         await expectConserved(c.event._id);
     });
 });
