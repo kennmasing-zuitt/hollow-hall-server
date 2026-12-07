@@ -1,20 +1,21 @@
 // verify-hh flow `bookings-cancel` (EBS-66): the customer's whole-booking cancel with the fake
 // payment provider (PAYMENT_PROVIDER=fake; it charges nobody). Seeds the fixed events plus
 // `Verify Holds`, empties holds, payments, bookings and counters of the verify database, signs in
-// two customers, an admin and a visitor, and makes five REAL paid bookings through the API (hold,
+// two customers, an admin and a visitor, and makes seven REAL paid bookings through the API (hold,
 // card payment with tok_test_ok_*, read the payment). It then cancels them: the owner (200, refund
 // pending in the answer, refunded a moment later by the fake provider), a repeat (409), another
 // customer, an admin who does not own it, an unknown and a malformed reference (404), no session
 // (401), no CSRF token (403), a pending booking (409 not_cancellable), a booking whose event starts
-// in 23 hours (the flow edits the booking's frozen start in the verify database: 409 cancel_closed),
-// the v2 twin, and five cancels of one booking at once (one 200, four 409). It checks that stock
+// in 20 hours and was never rescheduled (409 cancel_closed; its own event, because the cutoff follows
+// the LIVE event), an admin reschedule of another event from 5 days to 10 hours ahead (cancelUntil is
+// the new start, the cancel is 200), the v2 twin, and five cancels of one booking at once (one 200, four 409). It checks that stock
 // came back once on every tier, the hold stayed `paid`, the snapshot fields did not change, and one
 // refund per booking reached the provider. The server log may not hold a QR secret, the QR text, the
 // buyer's e-mail, a cookie, a CSRF token or a provider id. The last step removes what it made,
 // because other flows check that no hold, payment or booking exists.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EVENT_IDS, buildHoldsEvent } from '../fixtures/events.mjs';
+import { EVENT_IDS, buildCancelEvent, buildHoldsEvent } from '../fixtures/events.mjs';
 import { seedEvents } from './events.mjs';
 import { resetPaymentData } from './payments.mjs';
 
@@ -47,10 +48,10 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
     const step = (name, route, request, status, check) => ({ name, route, request, status, check });
     const cancel = (name, route, path, status, check, browser = 'cust', body = {}, options = {}) =>
         step(name, route, (ctx) => ['POST', typeof path === 'function' ? path(ctx) : path, body, {}, { browser, ...options }], status, check); // prettier-ignore
-    const buy = (name, key, lines) => ({
+    const buy = (name, key, lines, eventId = H) => ({
         name,
         custom: async (ctx) => {
-            const hold = await ctx.cust.request('POST', '/api/v1/holds', { eventId: H, lines });
+            const hold = await ctx.cust.request('POST', '/api/v1/holds', { eventId, lines });
             const paying = await ctx.cust.request('POST', `/api/v1/holds/${hold.body?.hold?.id}/payments`, OK); // prettier-ignore
             const paid = await ctx.cust.request('GET', `/api/v1/payments/${paying.body?.payment?.id}`); // prettier-ignore
             ctx[key] = paid.body?.payment?.bookingRef;
@@ -99,7 +100,7 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
     }); // prettier-ignore
 
     return {
-        about: 'Customer whole-booking cancel with the fake provider: owner 200 (cancelled, refund pending for the full paid amount, no QR code, no-store), body cannot choose amount or lines, repeat 409 not_cancellable, another customer / an admin / unknown / malformed reference 404, no session 401, no CSRF token 403, pending 409 not_cancellable, event within 24 h 409 cancel_closed, v2 twin, five cancels at once (one 200), stock back once on every tier, hold stays paid, snapshot unchanged, one provider refund per booking, no secret or provider id in the server log',
+        about: 'Customer whole-booking cancel with the fake provider: owner 200 (cancelled, refund pending for the full paid amount, no QR code, no-store), body cannot choose amount or lines, repeat 409 not_cancellable, another customer / an admin / unknown / malformed reference 404, no session 401, no CSRF token 403, pending 409 not_cancellable, event 20 h away and never rescheduled 409 cancel_closed (cancellable false), an admin reschedule to 10 h ahead (cancelUntil = the new start, cancel 200, no rescheduledAt in any response), v2 twin, five cancels at once (one 200), stock back once on every tier, hold stays paid, snapshot unchanged, one provider refund per booking, no secret or provider id in the server log',
         steps: [
             {
                 name: 'seed the verify database (21 events + Verify Holds), empty holds, payments and bookings, sign in two customers, an admin and a visitor',
@@ -108,6 +109,11 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
                         await seedEvents(db);
                         await resetPaymentData(db);
                         await db.collection('events').insertOne(buildHoldsEvent());
+                        // EBS-105: the cutoff follows the LIVE event, so two cases get their own events
+                        await db.collection('events').insertMany([
+                            buildCancelEvent(EVENT_IDS.cancelSoon, 'Verify Cancel Soon', new Date(Date.now() + 20 * HOUR)), // prettier-ignore
+                            buildCancelEvent(EVENT_IDS.cancelMoved, 'Verify Cancel Moved', new Date(Date.now() + 5 * 24 * HOUR)), // prettier-ignore
+                        ]);
                     });
                     ctx.cust = new Browser(ctx.browser.origin);
                     ctx.other = new Browser(ctx.browser.origin);
@@ -120,11 +126,12 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
                 },
             },
             buy('buy 1: a mixed order (GA x2 + VIP x1, 7500 pesos)', 'b1', MIXED),
-            buy('buy 2: a booking whose event will start in 23 hours', 'b2', GA1),
+            buy('buy 2: a booking left confirmed', 'b2', GA1),
             buy('buy 3: a booking to cancel through v2', 'b3', GA1),
             buy('buy 4: a booking to leave pending', 'b4', GA1),
             buy('buy 5: a booking for five cancels at once', 'b5', GA1),
-            edit('booking 2: its frozen event start is in 23 hours', 'b2', { $set: { 'event.startsAt': new Date(Date.now() + 23 * HOUR) } }), // prettier-ignore
+            buy('buy 6: a booking on an event that starts in 20 hours and was never rescheduled', 'b6', GA1, EVENT_IDS.cancelSoon), // prettier-ignore
+            buy('buy 7: a booking on an event 5 days away that the admin will move to 10 hours ahead', 'b7', GA1, EVENT_IDS.cancelMoved), // prettier-ignore
             edit('booking 4: pending', 'b4', { $set: { status: 'pending' } }),
             {
                 name: 'keep stock, the first booking and the secrets that must stay out of the log; six GA tickets and one VIP are sold',
@@ -137,7 +144,7 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
                     const payments = await withVerifyDb((db) => db.collection('payments').find().toArray()); // prettier-ignore
                     ctx.providerIds = payments.map((p) => p.providerPaymentId).filter(Boolean);
                     return {
-                        ok: ctx.tiersBefore.ga.sold === 6 && ctx.tiersBefore.vip.sold === 1 && ctx.secrets.length === 5 && ctx.providerIds.length === 5, // prettier-ignore
+                        ok: ctx.tiersBefore.ga.sold === 6 && ctx.tiersBefore.vip.sold === 1 && ctx.secrets.length === 7 && ctx.providerIds.length === 7, // prettier-ignore
                         detail: JSON.stringify(ctx.tiersBefore),
                     };
                 },
@@ -191,16 +198,44 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
 
             // ----- not eligible
             cancel('a pending booking: 409 not_cancellable', R_CANCEL, (c) => `${BOOKINGS}/${c.b4}/cancel`, 409, (b) => same(b, NOT_CANCELLABLE)), // prettier-ignore
-            cancel('an event that starts in 23 hours: 409 cancel_closed with the API message', R_CANCEL, (c) => `${BOOKINGS}/${c.b2}/cancel`, 409, (b) => same(b, CLOSED)), // prettier-ignore
+            step(
+                'an event 20 hours away, never rescheduled: my booking says cancellable false',
+                'GET /api/v1/bookings/:id',
+                (c) => ['GET', `${BOOKINGS}/${c.b6}`, undefined, {}, { browser: 'cust' }],
+                200,
+                (b) =>
+                    // prettier-ignore
+                    b.booking.cancellable === false && Date.parse(b.booking.cancelUntil) < Date.now(),
+            ),
+            cancel('an event that starts in 20 hours, never rescheduled: 409 cancel_closed with the API message', R_CANCEL, (c) => `${BOOKINGS}/${c.b6}/cancel`, 409, (b) => same(b, CLOSED)), // prettier-ignore
             {
                 name: 'the booking inside 24 hours and the pending one are untouched: no refund, no stock moved',
                 custom: async (ctx) => {
-                    const b2 = await stored(ctx, 'b2');
+                    const b6 = await stored(ctx, 'b6');
                     const b4 = await stored(ctx, 'b4');
                     const t = await tiers();
-                    return { ok: b2.status === 'confirmed' && !b2.refund && b4.status === 'pending' && !b4.refund && t.ga.sold === 4 && t.vip.sold === 0 }; // prettier-ignore
+                    return { ok: b6.status === 'confirmed' && !b6.refund && b4.status === 'pending' && !b4.refund && t.ga.sold === 4 && t.vip.sold === 0 }; // prettier-ignore
                 },
             },
+
+            // ----- a reschedule (EBS-105, decision 1C): the cutoff follows the live start, and the buyer gets 24 h from the change
+            {
+                name: 'the admin moves the start of the event of booking 7 from 5 days to 10 hours ahead: 200, and the response has no rescheduledAt',
+                custom: async (ctx) => {
+                    const startsAt = new Date(Date.now() + 10 * HOUR);
+                    ctx.movedStart = startsAt.toISOString();
+                    const res = await ctx.admin.request('PATCH', `/api/v1/admin/events/${EVENT_IDS.cancelMoved}`, { startsAt: ctx.movedStart, gatesAt: new Date(startsAt.getTime() - HOUR).toISOString() }); // prettier-ignore
+                    const doc = await withVerifyDb((db) => db.collection('events').findOne({ _id: buildCancelEvent(EVENT_IDS.cancelMoved, '', new Date())._id })); // prettier-ignore
+                    return {
+                        ok: res.status === 200 && res.body?.event?.startsAt === ctx.movedStart && !JSON.stringify(res.body).includes('rescheduledAt') && doc.rescheduledAt instanceof Date, // prettier-ignore
+                        detail: `HTTP ${res.status}, stored rescheduledAt ${doc?.rescheduledAt instanceof Date}`,
+                    };
+                },
+            },
+            step('booking 7 after the reschedule: 200, cancellable, cancelUntil is the new start, the frozen start did not move', 'GET /api/v1/bookings/:id', (c) => ['GET', `${BOOKINGS}/${c.b7}`, undefined, {}, { browser: 'cust' }], 200, (b, ctx) => // prettier-ignore
+                b.booking.cancellable === true && b.booking.cancelUntil === ctx.movedStart && b.booking.event.startsAt !== ctx.movedStart && !JSON.stringify(b).includes('rescheduledAt')), // prettier-ignore
+            cancel('booking 7 is cancelled 10 hours before the new start: 200, refund pending for 1500', R_CANCEL, (c) => `${BOOKINGS}/${c.b7}/cancel`, 200, (b, ctx) => b.booking.ref === ctx.b7 && b.booking.status === 'cancelled' && b.booking.refund.status === 'pending' && b.booking.refund.amount === 1500 && b.booking.cancelUntil === ctx.movedStart), // prettier-ignore
+            refundSettles('the provider refunded booking 7 (1500 pesos) once', 'b7', 150000),
 
             // ----- v2 twin
             cancel('v2 twin: cancel booking 3: 200, cancelled', R_CANCEL_V2, (c) => `${BOOKINGS_V2}/${c.b3}/cancel`, 200, (b, ctx) => b.booking.ref === ctx.b3 && b.booking.status === 'cancelled' && b.booking.refund.status === 'pending' && b.booking.refund.amount === 1500), // prettier-ignore
@@ -227,7 +262,7 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
             },
             refundSettles('one refund of 1500 pesos for booking 5 (attempts 1)', 'b5', 150000),
             {
-                name: 'every booking has at most one refund, three bookings are cancelled, stock is conserved (GA 2 sold: bookings 2 and 4, VIP 0)',
+                name: 'every booking has at most one refund, four bookings are cancelled, stock is conserved (GA 2 sold: bookings 2 and 4, VIP 0)',
                 custom: async () => {
                     const docs = await withVerifyDb((db) =>
                         db.collection('bookings').find().toArray(),
@@ -235,8 +270,8 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
                     const cancelled = docs.filter((d) => d.status === 'cancelled');
                     const t = await tiers();
                     return {
-                        ok: cancelled.length === 3 && cancelled.every((d) => d.refund?.status === 'refunded' && d.refund.attempts === 1) &&
-                            docs.filter((d) => d.refund).length === 3 && t.ga.sold === 2 && t.vip.sold === 0 && conserved(t), // prettier-ignore
+                        ok: cancelled.length === 4 && cancelled.every((d) => d.refund?.status === 'refunded' && d.refund.attempts === 1) &&
+                            docs.filter((d) => d.refund).length === 4 && t.ga.sold === 2 && t.vip.sold === 0 && conserved(t), // prettier-ignore
                         detail: JSON.stringify(t),
                     };
                 },
@@ -247,6 +282,7 @@ export function bookingsCancelFlow({ withVerifyDb, signInAs, Browser, rootDir })
                     await withVerifyDb(async (db) => {
                         await resetPaymentData(db);
                         await db.collection('events').deleteOne({ _id: buildHoldsEvent()._id });
+                        await db.collection('events').deleteMany({ _id: { $in: [EVENT_IDS.cancelSoon, EVENT_IDS.cancelMoved].map((hex) => buildCancelEvent(hex, '', new Date())._id) } }); // prettier-ignore
                     });
                     return { ok: true };
                 },

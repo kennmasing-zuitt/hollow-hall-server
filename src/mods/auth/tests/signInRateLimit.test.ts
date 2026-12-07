@@ -102,12 +102,11 @@ describe('AUTH_RATE_LIMIT_MAX default', () => {
     it('is 10 in production when the variable is not set', async () => {
         vi.resetModules();
         vi.stubEnv('NODE_ENV', 'production');
-        vi.stubEnv('AUTH_RATE_LIMIT_MAX', '');
+        vi.stubEnv('AUTH_RATE_LIMIT_MAX', undefined);
         vi.stubEnv('SESSION_SECRET', 'x'.repeat(40));
         vi.stubEnv('SMTP_HOST', 'smtp.example.com');
         vi.stubEnv('SMTP_USER', 'user');
         vi.stubEnv('SMTP_PASS', 'pass');
-        delete process.env.AUTH_RATE_LIMIT_MAX;
 
         const { env } = await import('../../../core/config/env.js');
 

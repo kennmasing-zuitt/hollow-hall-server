@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import type { Express } from 'express';
+import { createApp } from '../../../core/loaders/app.js';
+import type { AppModule } from '../../../shared/shared.types.js';
 import { app, registerTestUser, signInAs, csrfAgent } from '../../auth/tests/auth.helpers.js';
+import { modsWithTestAuth } from '../../auth/tests/testAuth.module.js';
 import { usersService } from '../../users/service/index.js';
 import {
     buildTier,
@@ -12,9 +15,23 @@ import {
 } from '../../../tests/fixtures/index.js';
 import type { SessionClient } from '../../../tests/sessionClient.js';
 import { ADMIN_ENQUIRIES_URLS } from '../rest/v1/adminPaths.js';
-import { ENQUIRIES_URLS } from '../rest/v1/paths.js';
+import { createEnquiriesRouter } from '../rest/v1/enquiries.routes.js';
+import { ENQUIRIES_BASE, ENQUIRIES_URLS } from '../rest/v1/paths.js';
 
 export { app, ADMIN_ENQUIRIES_URLS, ENQUIRIES_URLS, insertEnquiry };
+
+// The app with the enquiries router built with this per-account limit (EBS-105: the default is 5
+// an hour). Tests about something else than the limit raise it, so one buyer can send many.
+export const appWithEnquiryLimit = (enquiryLimit: number): Express => {
+    const enquiries: AppModule = {
+        name: 'enquiries',
+        basePath: ENQUIRIES_BASE,
+        routers: { v1: createEnquiriesRouter({ enquiryLimit }) },
+    };
+    // The real modules (CSRF and sign-in come from them) with this enquiries router swapped in
+    const others = modsWithTestAuth.filter((mod) => mod.name !== 'enquiries');
+    return createApp({ mods: [...others, enquiries] });
+};
 
 // A Skybox tier: no price, no stock (ERD: an enquiry tier has neither), a box of at most 6.
 export const skyboxTier = (overrides: Partial<TierDoc> = {}): TierDoc =>

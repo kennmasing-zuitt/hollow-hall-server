@@ -4,6 +4,7 @@ import { EnquiryModel } from '../db/enquiry.model.js';
 import { atManila, useFakeClock, type FakeClock } from '../../../tests/fixtures/index.js';
 import {
     ENQUIRIES_URLS,
+    appWithEnquiryLimit,
     buyer,
     enquiryBody,
     enquiryDocs,
@@ -53,7 +54,7 @@ describe('enquiry references', () => {
     it('give 10 parallel requests 10 different, consecutive references', async () => {
         clock = useFakeClock('2026-12-06T10:00');
         const event = await insertSkyboxEvent();
-        const { client } = await buyer();
+        const { client } = await buyer({}, appWithEnquiryLimit(1000));
 
         const results = await Promise.all(
             Array.from({ length: 10 }, () =>

@@ -33,6 +33,11 @@ export const EVENT_IDS = {
     windows: id(0x26),
     // Only `flow holds` adds it (after the standard 21), so the counts of the other flows stay
     holds: id(0x27),
+    // Only `flow bookings-cancel` adds them (EBS-105): one event 20 hours away, one to reschedule
+    cancelSoon: id(0x28),
+    cancelMoved: id(0x29),
+    // Only `flow holds` adds it (EBS-105): the event whose sales close the flow moves
+    holdCap: id(0x2a),
 };
 
 export const VENUES = {
@@ -194,5 +199,18 @@ export function buildHoldsEvent(now = new Date()) {
         ],
         createdAt: now,
         updatedAt: now,
+    };
+}
+
+// A copy of the Verify Holds event with its own id, title and start time (EBS-105: the cancel
+// cutoff follows the live event and the hold cap reads the live sales close, so each case needs
+// an event of its own).
+export function buildCancelEvent(eventId, title, startsAt, now = new Date()) {
+    return {
+        ...buildHoldsEvent(now),
+        _id: new mongoose.Types.ObjectId(eventId),
+        title,
+        startsAt,
+        gatesAt: new Date(startsAt.getTime() - 60 * 60 * 1000),
     };
 }

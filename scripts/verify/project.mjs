@@ -41,6 +41,7 @@ const SERVER_ENV = {
     AUTH_RATE_LIMIT_MAX: '10000',
     LOOKUP_RATE_LIMIT_MAX: '10000',
     BOOKING_LOOKUP_RATE_LIMIT_MAX: '10000', // EBS-64: Vitest proves the 429 with a low limit
+    ENQUIRY_RATE_LIMIT_MAX: '10000', // EBS-105: the flows send many enquiries from one account; Vitest proves the 429 with 5
     FORGOT_PASSWORD_EMAIL_LIMIT: '10000',
     FORGOT_PASSWORD_IP_LIMIT: '10000',
     // Payments (EBS-63): the local fake provider (charges nobody). Card and GCash only, so a Maya

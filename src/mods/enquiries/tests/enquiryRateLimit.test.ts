@@ -1,30 +1,17 @@
 import mongoose from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../../../core/loaders/app.js';
 import { captureLogs, expectNoSentinels, type LogCapture } from '../../../tests/logCapture.js';
-import type { AppModule } from '../../../shared/shared.types.js';
 import { csrfAgent } from '../../auth/tests/auth.helpers.js';
-import { modsWithTestAuth } from '../../auth/tests/testAuth.module.js';
-import { ENQUIRIES_BASE } from '../rest/v1/paths.js';
-import { createEnquiriesRouter } from '../rest/v1/enquiries.routes.js';
 import {
     ENQUIRIES_URLS,
+    appWithEnquiryLimit,
     buyer,
     enquiryBody,
     enquiryDocs,
     insertSkyboxEvent,
 } from './enquiries.helpers.js';
 
-const appWith = (enquiryLimit: number) => {
-    const enquiries: AppModule = {
-        name: 'enquiries',
-        basePath: ENQUIRIES_BASE,
-        routers: { v1: createEnquiriesRouter({ enquiryLimit }) },
-    };
-    // The real modules (CSRF and sign-in come from them) with this enquiries router swapped in
-    const others = modsWithTestAuth.filter((mod) => mod.name !== 'enquiries');
-    return createApp({ mods: [...others, enquiries] });
-};
+const appWith = appWithEnquiryLimit;
 
 const counterDocs = (): Promise<Record<string, unknown>[]> =>
     mongoose.connection.collection('counters').find().toArray();
