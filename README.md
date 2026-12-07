@@ -51,11 +51,24 @@ Vitest and Supertest. Each run creates its own database `hollow-hall-test-<id>` 
 
 `npm run verify -- up` builds the API and starts it on a private MongoDB replica set. Then `doctor`, `api <METHOD> <path> [json] --expect <status>`, `flow smoke`, `map-check`, `down`. Details: `.agents/skills/verify-hh/SKILL.md`. The shared core also starts headless Chrome, so it needs `CHROME_BIN` or a Playwright Chromium under `~/.cache/ms-playwright`.
 
+## Docker image
+
+`Dockerfile` is multi-stage (`node:22-alpine`) and runs as the non-root `node` user. The container starts with `npm start`: it applies the migrations (`migrate-mongo up`), then starts the API on `PORT` (default 3000). It needs a MongoDB replica set it can reach. No settings are baked in; pass them with `-e` or `--env-file`. The names are in `.env.example`. Production start-up needs at least `MONGO_URI`, `SESSION_SECRET`, `CORS_ORIGINS` (https only), `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS`.
+
+```bash
+docker build -t hollow-hall-server .
+docker run --rm --network host --env-file <your-env-file> hollow-hall-server
+```
+
+`--network host` is for a replica set that advertises `localhost`; with a reachable replica set, publish the port with `-p 3000:3000` instead. The image `HEALTHCHECK` calls `GET /health` (it does not check the database). Profile photos are written to `/app/var/photos` inside the container; mount a volume there to keep them.
+
+Tags: `ghcr.io/kennmasing-zuitt/hollow-hall-server:<version>`, where `<version>` is the release-please version without the `v` (no `latest` tag). Merging the release PR tags the release and publishes the image in the same run. To rebuild an existing tag, run the "Release Please" workflow by hand with the `version` input (for example `1.2.1`). It refuses to overwrite an image tag that already exists. Every pull request builds the image and runs it in CI (job `docker`, `scripts/ci/docker-smoke.sh`) without pushing.
+
 ## Commits, PRs and releases
 
 Pull requests are squash-merged only: the PR title becomes the commit on `main`, so it must be a Conventional Commit that ends with the Jira key, for example `feat(auth): cookie sign-in (EBS-51)`. Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`. The scope is optional, and a title like `feat(EBS-52): ...` also passes. The `PR title` workflow (`scripts/ci/check-pr-title.mjs`) fails a PR whose title does not match.
 
-`release-please` runs on every push to `main` (`.github/workflows/release-please.yml`, settings in `release-please-config.json` and `.release-please-manifest.json`). It keeps one release PR open that bumps `package.json` and `package-lock.json` and writes `CHANGELOG.md`. Merging that PR creates the tag `vX.Y.Z` and the GitHub release. It builds, publishes and deploys nothing. `feat` bumps the minor version, `fix` and `perf` bump the patch version, and a `!` after the type (or a `BREAKING CHANGE:` footer) bumps the major version. `ci`, `docs`, `test`, `chore`, `refactor`, `build` and `style` do not bump it. Only commits after `bootstrap-sha` count: older free-form merge commits are ignored.
+`release-please` runs on every push to `main` (`.github/workflows/release-please.yml`, settings in `release-please-config.json` and `.release-please-manifest.json`). It keeps one release PR open that bumps `package.json` and `package-lock.json` and writes `CHANGELOG.md`. Merging that PR creates the tag `vX.Y.Z` and the GitHub release. In the same workflow run, when a release was created, the `publish` job builds the Docker image and pushes it to GHCR (see Docker image). Nothing is deployed from here. `feat` bumps the minor version, `fix` and `perf` bump the patch version, and a `!` after the type (or a `BREAKING CHANGE:` footer) bumps the major version. `ci`, `docs`, `test`, `chore`, `refactor`, `build` and `style` do not bump it. Only commits after `bootstrap-sha` count: older free-form merge commits are ignored.
 
 The release PR is opened with the default `GITHUB_TOKEN`, so CI and the title check do not run on it. `ci.yml` still runs on `main` after it merges. If CI or the title check ever become required status checks, the release PR cannot merge: then create a fine-grained token or GitHub App token, store it as `RELEASE_PLEASE_TOKEN`, and pass it as `token:` in the workflow (TODO(EBS-71)).
 

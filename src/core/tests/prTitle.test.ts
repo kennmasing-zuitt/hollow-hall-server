@@ -88,6 +88,25 @@ describe('release-please files', () => {
             block.push(line.trim());
         }
         expect(block).toEqual(['contents: write', 'pull-requests: write']);
-        expect(workflow.match(/^\s+- uses:/gm)).toHaveLength(1);
+        // The release-please job runs one action; the image job (EBS-106) is a separate job
+        const releaseJob = workflow.slice(
+            workflow.indexOf('    release-please:'),
+            workflow.indexOf('    publish:'),
+        );
+        expect(releaseJob.match(/^\s+- uses:/gm)).toHaveLength(1);
+    });
+
+    it('publishes the image only in the publish job, with packages write only there', () => {
+        const workflow = readFileSync('.github/workflows/release-please.yml', 'utf8');
+        const publishJob = workflow.slice(workflow.indexOf('    publish:'));
+        expect(publishJob).toContain('needs: release-please');
+        expect(publishJob).toContain("needs.release-please.outputs.release_created == 'true'");
+        expect(publishJob).toContain('packages: write');
+        expect(publishJob).toContain('platforms: linux/amd64');
+        expect(publishJob).toContain('imagetools inspect');
+        expect(
+            workflow.slice(0, workflow.indexOf('    publish:')).match(/packages: write/g),
+        ).toBeNull();
+        expect(workflow).toContain('workflow_dispatch:');
     });
 });
