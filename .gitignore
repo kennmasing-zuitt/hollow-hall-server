@@ -24,4 +24,5 @@ var
 .env
 .env.*
 !.env.example
-!.env.test.example.DS_Store
+!.env.test.example
+.DS_Store
