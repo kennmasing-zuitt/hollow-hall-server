@@ -34,12 +34,14 @@ Routes are `METHOD path` as the product app mounts them (map-check reads them fr
 | `GET /api/v1/admin/events/:id`             | [Admin: event editing and publishing](admin-events.md)           | EBS-59         |
 | `PATCH /api/v1/admin/events/:id`           | [Admin: event editing and publishing](admin-events.md)           | EBS-59         |
 | `POST /api/v1/admin/events/:id/publish`    | [Admin: event editing and publishing](admin-events.md)           | EBS-59         |
+| `POST /api/v1/admin/events/:id/cancel`     | [Admin: event cancel and refunds](admin-events-cancel.md)        | EBS-67         |
 | `GET /api/v2/admin/events`                 | [API versioning](api-versioning.md)                              | EBS-59         |
 | `POST /api/v2/admin/events`                | [API versioning](api-versioning.md)                              | EBS-59         |
 | `GET /api/v2/admin/events/pick`            | [API versioning](api-versioning.md)                              | EBS-59         |
 | `GET /api/v2/admin/events/:id`             | [API versioning](api-versioning.md)                              | EBS-59         |
 | `PATCH /api/v2/admin/events/:id`           | [API versioning](api-versioning.md)                              | EBS-59         |
 | `POST /api/v2/admin/events/:id/publish`    | [API versioning](api-versioning.md)                              | EBS-59         |
+| `POST /api/v2/admin/events/:id/cancel`     | [API versioning](api-versioning.md)                              | EBS-67         |
 | `POST /api/v1/enquiries`                   | [Skybox enquiries](skybox-enquiry.md)                            | EBS-68         |
 | `GET /api/v1/admin/enquiries`              | [Admin: enquiry inbox and detail](admin-enquiries.md)            | EBS-68         |
 | `GET /api/v1/admin/enquiries/:id`          | [Admin: enquiry inbox and detail](admin-enquiries.md)            | EBS-68         |
