@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setPaymentProvider } from '../provider/selectProvider.js';
 import { FakePaymentProvider } from '../provider/fakeProvider.js';
+import { StripeProvider } from '../provider/stripe.js';
 import { PAYMENTS_URLS, checkout, holdBuyer, usePaymentKit } from './payments.helpers.js';
 
 const kit = usePaymentKit();
@@ -61,5 +62,45 @@ describe('GET /holds/:id/payment-options', () => {
         expect(res.body).toEqual({
             message: 'Payments are not available right now. Try again later.',
         });
+    });
+});
+
+describe('GET /holds/:id/payment-options with Stripe', () => {
+    it('answers stripe, its label, test mode and card only, after one authenticated read', async () => {
+        const seen: string[] = [];
+        const fetchStub = (async (url: string | URL | Request) => {
+            seen.push(String(url));
+            return new Response(JSON.stringify({ object: 'list', data: [] }), { status: 200 });
+        }) as typeof fetch;
+        setPaymentProvider(
+            new StripeProvider({
+                secretKey: ['sk', 'test', 'OPTIONS0001'].join('_'),
+                fetch: fetchStub,
+            }),
+        );
+        const { buyer, hold } = await checkout();
+
+        const res = await buyer.client.get(PAYMENTS_URLS.options(hold.id)).expect(200);
+
+        expect(res.body).toEqual({
+            provider: 'stripe',
+            providerLabel: 'Stripe',
+            testMode: true,
+            methods: ['card'],
+        });
+        expect(seen).toEqual(['https://api.stripe.com/v1/payment_intents?limit=1']);
+    });
+
+    it('is 503 when Stripe refuses the key, and offers nothing', async () => {
+        const fetchStub = (async () => new Response('{}', { status: 401 })) as typeof fetch;
+        setPaymentProvider(
+            new StripeProvider({
+                secretKey: ['rk', 'test', 'OPTIONS0002'].join('_'),
+                fetch: fetchStub,
+            }),
+        );
+        const { buyer, hold } = await checkout();
+
+        await buyer.client.get(PAYMENTS_URLS.options(hold.id)).expect(503);
     });
 });

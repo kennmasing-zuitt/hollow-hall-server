@@ -1,7 +1,7 @@
 import { cleanEnv, str } from 'envalid';
 import { describe, expect, it, vi } from 'vitest';
 import { validatePaymentConfig } from '../../../core/config/payments.js';
-import { testModeKey } from '../../../core/config/utils/validators.js';
+import { stripeTestKey, testModeKey } from '../../../core/config/utils/validators.js';
 import { namesOnlyReporter } from '../../../core/config/utils/reporter.js';
 import { FakePaymentProvider } from '../provider/fakeProvider.js';
 
@@ -11,7 +11,8 @@ const read = (source: Record<string, string>) =>
         {
             PAYMONGO_SECRET_KEY: testModeKey('sk_test_')({ default: '' }),
             PAYMONGO_PUBLIC_KEY: testModeKey('pk_test_')({ default: '' }),
-            PAYMENT_PROVIDER: str({ choices: ['paymongo', 'fake'], default: 'paymongo' }),
+            STRIPE_SECRET_KEY: stripeTestKey({ default: '' }),
+            PAYMENT_PROVIDER: str({ choices: ['stripe', 'paymongo', 'fake'], default: 'paymongo' }),
         },
         {
             reporter: ({ errors }) => {
@@ -66,6 +67,30 @@ describe('PayMongo keys (test mode only)', () => {
     });
 });
 
+describe('Stripe key (test mode only)', () => {
+    const key = (prefix: string) => [prefix, 'ENVKEY0001'].join('_');
+
+    it('accepts no key and the three test prefixes, and PAYMENT_PROVIDER=stripe', () => {
+        expect(read({}).STRIPE_SECRET_KEY).toBe('');
+        for (const prefix of ['sk_test', 'rk_test', 'rkcs_test']) {
+            expect(
+                read({ PAYMENT_PROVIDER: 'stripe', STRIPE_SECRET_KEY: key(prefix) }),
+            ).toMatchObject({ PAYMENT_PROVIDER: 'stripe', STRIPE_SECRET_KEY: key(prefix) });
+        }
+    });
+
+    it('stops the API at start-up for a live key or any other key, naming the variable only', () => {
+        for (const prefix of ['sk_live', 'rk_live', 'rkcs_live', 'pk_test', 'whsec']) {
+            expect(() =>
+                read({ PAYMENT_PROVIDER: 'stripe', STRIPE_SECRET_KEY: key(prefix) }),
+            ).toThrow('env: STRIPE_SECRET_KEY');
+        }
+        expect(() => read({ STRIPE_SECRET_KEY: 'sk_test_x_live_y' })).toThrow(
+            'env: STRIPE_SECRET_KEY',
+        );
+    });
+});
+
 describe('validatePaymentConfig', () => {
     it('refuses the fake provider in production', () => {
         expect(() =>
@@ -74,6 +99,7 @@ describe('validatePaymentConfig', () => {
     });
 
     it.each([
+        ['production', 'stripe'],
         ['production', 'paymongo'],
         ['development', 'fake'],
         ['test', 'fake'],

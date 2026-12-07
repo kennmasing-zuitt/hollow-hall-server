@@ -24,6 +24,8 @@ export interface ProofOptions {
     // A test card payment method id (`pm_...`) made with PayMongo's test card
     cardToken: string;
     amountCentavos?: number;
+    // The ways to pay the proof needs (PayMongo: gcash, maya, card). Stripe: card only.
+    needed?: PaymentMethod[];
     // How long to wait for the payment to succeed, and how often to ask
     waitMs?: number;
     pollMs?: number;
@@ -44,7 +46,7 @@ export async function runPaymentProof(
     if (!provider.testMode) throw new Error('The proof runs in test mode only.');
 
     const methods = await provider.capabilities();
-    const needed: PaymentMethod[] = ['gcash', 'maya', 'card'];
+    const needed = options.needed ?? ['gcash', 'maya', 'card'];
     const missingMethods = needed.filter((method) => !methods.includes(method));
 
     const key = `proof-${Date.now()}`;

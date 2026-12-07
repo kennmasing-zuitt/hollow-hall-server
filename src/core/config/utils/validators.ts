@@ -51,3 +51,17 @@ export const testModeKey = (prefix: string) =>
         }
         return input;
     });
+
+// A Stripe key of the test environment: `sk_test_`, `rk_test_` (restricted) or `rkcs_test_`
+// (restricted sandbox key). Empty means "not set". Anything else, and any key that contains
+// `_live_`, stops the API at start-up. The value is never part of the error text.
+const STRIPE_TEST_PREFIXES = ['sk_test_', 'rk_test_', 'rkcs_test_'];
+export const isStripeTestKey = (input: string): boolean =>
+    !input.includes('_live_') && STRIPE_TEST_PREFIXES.some((prefix) => input.startsWith(prefix));
+
+export const stripeTestKey = makeValidator<string>((input) => {
+    if (input !== '' && !isStripeTestKey(input)) {
+        throw new EnvError('must be empty or a Stripe test key (sk_test_, rk_test_ or rkcs_test_)');
+    }
+    return input;
+});

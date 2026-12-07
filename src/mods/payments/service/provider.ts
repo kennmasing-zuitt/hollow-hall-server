@@ -13,8 +13,9 @@ export function requireProvider(): PaymentProvider {
     return provider;
 }
 
+const LABELS: Record<string, string> = { paymongo: 'PayMongo', stripe: 'Stripe' };
 export const providerLabel = (provider: PaymentProvider): string =>
-    provider.name === 'paymongo' ? 'PayMongo' : 'Test payments';
+    LABELS[provider.name] ?? 'Test payments';
 
 // The ways to pay, from the provider's own configuration, cached for 10 minutes. A provider
 // that does not answer is 503: no method is offered that has not been verified.
