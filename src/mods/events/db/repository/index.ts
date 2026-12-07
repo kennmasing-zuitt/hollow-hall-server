@@ -6,8 +6,10 @@ import { findPublicById } from './findPublicById.js';
 import { findSummaries } from './findSummaries.js';
 import { insertDraft } from './insertDraft.js';
 import { listAdmin } from './listAdmin.js';
+import { listCancelledIds } from './listCancelledIds.js';
 import { listFacets } from './listFacets.js';
 import { listUpcomingListed } from './listUpcomingListed.js';
+import { markCancelled } from './markCancelled.js';
 import { publish } from './publish.js';
 import { saveEventChecked } from './saveEventChecked.js';
 
@@ -24,8 +26,10 @@ export const eventsRepository = {
     findSummaries,
     insertDraft,
     listAdmin,
+    listCancelledIds,
     listFacets,
     listUpcomingListed,
+    markCancelled,
     publish,
     releaseSold,
     reserveStock,

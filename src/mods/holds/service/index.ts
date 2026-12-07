@@ -5,12 +5,14 @@ import { expireOverdue } from './expireOverdue.js';
 import { getHold } from './getHold.js';
 import { markPaid } from './markPaid.js';
 import { findHoldById, findOwnedHold } from './findHoldById.js';
+import { releaseEventHolds } from './releaseEventHolds.js';
 import { releaseHold } from './releaseHold.js';
 import { touchActive } from './touchActive.js';
 import { updateHold } from './updateHold.js';
 
 export { startHoldExpiryTimer } from './expiryTimer.js';
 export type { HoldExpiryTimer } from './expiryTimer.js';
+export type { ReleaseEventHoldsOptions, ReleaseEventHoldsResult } from './releaseEventHolds.js';
 export type { ExpireResult } from './expireOverdue.js';
 export type { CreateHoldInput, CreatedHold } from './createHold.js';
 export { HoldEndedError, HoldNotActiveError } from './errors.js';
@@ -23,7 +25,8 @@ export type { LineInput } from './normalizeLines.js';
 // inside the caller's transaction (booking conversion). expireOverdue is the scan that the
 // expiry timer runs (EBS-62). The payments module (EBS-63) uses assertCheckoutOpen, touchActive
 // (touchActive), findHoldById, findOwnedHold and registers the payment lease with
-// setPaymentLeaseCheck.
+// setPaymentLeaseCheck. releaseEventHolds ends the active holds of a cancelled event in bounded
+// pages (EBS-67).
 export const holdsService = {
     assertCheckoutOpen,
     createHold,
@@ -33,6 +36,7 @@ export const holdsService = {
     findOwnedHold,
     getHold,
     markPaid,
+    releaseEventHolds,
     releaseHold,
     touchActive,
     updateHold,

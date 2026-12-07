@@ -9,7 +9,12 @@ type AdminEventView = ReturnType<typeof toAdminEvent>;
 // service and repository must not call bookings.
 export async function toAdminEvents(events: EventRecord[], now: Date): Promise<AdminEventView[]> {
     const totals = await bookingsService.eventTotals(events.map((event) => event._id));
-    return events.map((event) => toAdminEvent(event, now, totals.get(String(event._id))));
+    // Refund totals matter only for cancelled events: one more grouped read, for those alone
+    const cancelled = events.filter((event) => event.status === 'cancelled');
+    const refunds = await bookingsService.eventRefundTotals(cancelled.map((event) => event._id));
+    return events.map((event) =>
+        toAdminEvent(event, now, totals.get(String(event._id)), refunds.get(String(event._id))),
+    );
 }
 
 export async function toAdminEventView(event: EventRecord, now: Date): Promise<AdminEventView> {

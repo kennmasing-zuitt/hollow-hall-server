@@ -1,3 +1,4 @@
+import { findActiveIdsByEvent } from './findActiveByEvent.js';
 import { findById } from './findById.js';
 import { findOverdueIds } from './findOverdueIds.js';
 import { findOwnedByKey } from './findOwnedByKey.js';
@@ -11,6 +12,7 @@ export type { NewHold } from './insertHold.js';
 export type { HoldItemsChange } from './updateActiveItems.js';
 
 export const holdsRepository = {
+    findActiveIdsByEvent,
     findById,
     findOverdueIds,
     findOwnedByKey,

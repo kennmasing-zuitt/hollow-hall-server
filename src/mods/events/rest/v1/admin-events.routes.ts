@@ -25,3 +25,4 @@ adminEventsRouter.patch(
     adminEventsController.updateEvent,
 );
 adminEventsRouter.post(ADMIN_EVENTS_PATHS.publish, adminEventsController.publishEvent);
+adminEventsRouter.post(ADMIN_EVENTS_PATHS.cancel, adminEventsController.cancelEvent);

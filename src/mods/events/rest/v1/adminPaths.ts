@@ -8,6 +8,7 @@ export const ADMIN_EVENTS_PATHS = {
     pick: '/pick',
     byId: '/:id',
     publish: '/:id/publish',
+    cancel: '/:id/cancel',
 } as const;
 
 export const ADMIN_EVENTS_URLS = {
@@ -15,4 +16,5 @@ export const ADMIN_EVENTS_URLS = {
     pick: `${versionPrefix('v1')}${ADMIN_EVENTS_BASE}${ADMIN_EVENTS_PATHS.pick}`,
     byId: (id: string): string => `${versionPrefix('v1')}${ADMIN_EVENTS_BASE}/${id}`,
     publish: (id: string): string => `${versionPrefix('v1')}${ADMIN_EVENTS_BASE}/${id}/publish`,
+    cancel: (id: string): string => `${versionPrefix('v1')}${ADMIN_EVENTS_BASE}/${id}/cancel`,
 } as const;

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { allocateRef } from '../../../core/db/counters/allocateRef.js';
-import { withTransaction } from '../../../core/db/withTransaction.js';
+import { withTransaction, type Session } from '../../../core/db/withTransaction.js';
 import { logger } from '../../../core/logger.js';
 import { safeError } from '../../../core/logging/safeError.js';
 import { NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
 import { orderProblems } from '../../../shared/orders.js';
 import type { HoldRecord } from '../../holds/db/hold.types.js';
-import { holdsService } from '../../holds/service/index.js';
+import { eventsService } from '../../events/service/index.js';
+import { HoldEndedError, holdsService } from '../../holds/service/index.js';
 import type { PaymentMethod, PaymentRecord } from '../db/payment.types.js';
 import { paymentsRepository } from '../db/repository/index.js';
 import { ProviderRejectedError } from '../provider/provider.types.js';
@@ -44,6 +45,14 @@ function assertPayable(hold: HoldRecord, now: Date): void {
     if (problem) throw new ValidationError({ qty: problem[1] }, problem[1]);
 }
 
+// A payment cannot start for a cancelled event (EBS-67): the hold is as good as ended (410). Read
+// inside the attempt's transaction too, where it conflicts with a cancel that commits meanwhile.
+async function assertEventOpen(hold: HoldRecord, session?: Session): Promise<void> {
+    if ((await eventsService.isCancelled(hold.eventId, session)) !== false) {
+        throw new HoldEndedError();
+    }
+}
+
 const isDuplicateKey = (err: unknown): boolean =>
     (err as { code?: unknown } | null)?.code === 11000;
 
@@ -73,6 +82,7 @@ export async function startPayment(
     }
 
     assertPayable(hold, now);
+    await assertEventOpen(hold);
     if (await paymentsRepository.findProcessingByHold(hold._id)) throw new PaymentInProgressError();
 
     const provider = requireProvider();
@@ -89,6 +99,7 @@ export async function startPayment(
             const current = await holdsService.findOwnedHold(holdId, userId, session);
             if (!current) throw new NotFoundError('Hold not found.');
             assertPayable(current, now);
+            await assertEventOpen(current, session);
             if (await paymentsRepository.findProcessingByHold(current._id, session)) {
                 throw new PaymentInProgressError();
             }

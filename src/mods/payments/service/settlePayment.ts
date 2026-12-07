@@ -1,6 +1,7 @@
 import { withTransaction } from '../../../core/db/withTransaction.js';
 import type { BookingRecord } from '../../bookings/db/booking.types.js';
 import { bookingsService, type PaymentSummary } from '../../bookings/service/index.js';
+import { eventsService } from '../../events/service/index.js';
 import { holdsService } from '../../holds/service/index.js';
 import type { PaymentRecord } from '../db/payment.types.js';
 import { paymentsRepository } from '../db/repository/index.js';
@@ -34,7 +35,8 @@ const summaryOf = (
 //   failed                              -> payment failed (no booking, no refund: nothing was taken, rule 5)
 //   succeeded, amount and currency match, the hold is still active and unchanged
 //                                       -> payment succeeded + hold paid + stock sold + confirmed booking (rule 3)
-//   succeeded, hold ended or changed    -> payment succeeded + a failed booking with a refund intent (rule 4)
+//   succeeded, hold ended or changed, or the event cancelled
+//                                       -> payment succeeded + a failed booking with a refund intent (rule 4)
 //   succeeded, amount or currency differ -> payment failed (amount_mismatch) + the same refund intent
 // The conditional write from `processing` makes one of any number of competing settles win; only
 // the winner sends the e-mail, after the commit.
@@ -89,8 +91,14 @@ export async function settleFromProvider(
         if (!settled) return { payment: before, won: false };
 
         const hold = await holdsService.findHoldById(settled.holdId, session);
+        // A hold of a cancelled event never becomes a booking (EBS-67): the money is refunded as a
+        // late payment. The event is read in this transaction and the cancel writes the event
+        // document, so a settle that races the cancel retries and sees the cancelled status.
         const bookable =
-            verified && hold?.status === 'active' && hold.totalCentavos === settled.amountCentavos;
+            verified &&
+            hold?.status === 'active' &&
+            hold.totalCentavos === settled.amountCentavos &&
+            (await eventsService.isCancelled(hold.eventId, session)) === false;
         const booking = bookable
             ? await bookingsService.convertHold(
                   {

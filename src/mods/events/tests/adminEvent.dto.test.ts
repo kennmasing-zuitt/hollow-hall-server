@@ -108,10 +108,43 @@ describe('toAdminEvent', () => {
         expect(toAdminEvent(record({ tiers }), NOW).gross).toBe(0);
     });
 
-    it('counts that need later tickets are 0: refundedCount, enquiries (bookingCount with no sales too)', () => {
+    it('an event that is not cancelled shows refundedCount 0 and refunded false, and a tier enquiries of 0', () => {
         const dto = toAdminEvent(record(), NOW);
         expect(dto).toMatchObject({ bookingCount: 0, refundedCount: 0, refunded: false });
         expect(dto.tiers[0]?.enquiries).toBe(0);
+        // refund totals never make an event that is on sale "refunded"
+        const onSale = toAdminEvent(record(), NOW, undefined, { startedCount: 2, openCount: 0 });
+        expect(onSale.refunded).toBe(false);
+    });
+
+    it('a cancelled event: refundedCount = refunds started; refunded only with no confirmed booking and no open refund (EBS-67, 4A)', () => {
+        const cancelled = record({ status: 'cancelled' });
+        const sales = { bookingCount: 0, grossCentavos: 0 };
+        // the status flip alone: nothing started, nothing open, nothing confirmed left (no bookings at all)
+        expect(toAdminEvent(cancelled, NOW, sales)).toMatchObject({
+            refundedCount: 0,
+            refunded: true,
+        });
+        // refunds started but one still pending or failed
+        expect(
+            toAdminEvent(cancelled, NOW, sales, { startedCount: 3, openCount: 1 }),
+        ).toMatchObject({ refundedCount: 3, refunded: false });
+        // all confirmed by the provider
+        expect(
+            toAdminEvent(cancelled, NOW, sales, { startedCount: 3, openCount: 0 }),
+        ).toMatchObject({ refundedCount: 3, refunded: true });
+        // a booking is still confirmed (the cancel is not finished)
+        expect(
+            toAdminEvent(
+                cancelled,
+                NOW,
+                { bookingCount: 1, grossCentavos: 150_000 },
+                {
+                    startedCount: 2,
+                    openCount: 0,
+                },
+            ),
+        ).toMatchObject({ refundedCount: 2, refunded: false });
     });
 });
 

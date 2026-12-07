@@ -1,3 +1,4 @@
+import { markEventCancelled } from './cancelEvent.js';
 import { createDraft } from './createDraft.js';
 import { getAdminEvent } from './getAdminEvent.js';
 import { getAdminPick } from './getAdminPick.js';
@@ -10,6 +11,7 @@ export const adminEventsService = {
     getAdminEvent,
     getAdminPick,
     listAdminEvents,
+    markEventCancelled,
     publishEvent,
     updateEvent,
 };

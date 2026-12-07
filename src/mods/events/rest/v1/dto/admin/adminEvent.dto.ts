@@ -6,7 +6,10 @@ import { centavosToPesos } from '../../../../../../shared/money.js';
 // text as "", a blank instant as "", and numbers the server works out. Never sent: priceCentavos,
 // remaining, qrSecret or any stored id of another collection.
 // `bookingCount` and `gross` come from the confirmed bookings (frozen totals), not from the tiers.
-// TODO(EBS-67): refundedCount and refunded stay 0 / false until cancel and refunds exist.
+// `refundedCount` and `refunded` come from the event-cancel refunds (EBS-67, decision 4A):
+// refundedCount = bookings whose refund was STARTED (intent recorded), not provider-confirmed;
+// refunded = the event is cancelled, no confirmed booking is left and no such refund is still
+// `pending` or `failed`. The status flip alone never makes it true.
 // TODO(EBS-68): each tier's enquiries is 0 until enquiries exist.
 
 const iso = (value: Date | null | undefined): string => value?.toISOString() ?? '';
@@ -61,6 +64,14 @@ export interface AdminSales {
 
 const NO_SALES: AdminSales = { bookingCount: 0, grossCentavos: 0 };
 
+// The event-cancel refunds of a cancelled event (the bookings service's `eventRefundTotals`)
+export interface AdminRefunds {
+    startedCount: number;
+    openCount: number;
+}
+
+const NO_REFUNDS: AdminRefunds = { startedCount: 0, openCount: 0 };
+
 // Capacity and sold come from the tiers; an enquiry tier has no stock or price.
 function totals(tiers: TierRecord[]): { capacity: number; sold: number } {
     let capacity = 0;
@@ -73,7 +84,12 @@ function totals(tiers: TierRecord[]): { capacity: number; sold: number } {
     return { capacity, sold };
 }
 
-export function toAdminEvent(event: EventRecord, now: Date, sales: AdminSales = NO_SALES) {
+export function toAdminEvent(
+    event: EventRecord,
+    now: Date,
+    sales: AdminSales = NO_SALES,
+    refunds: AdminRefunds = NO_REFUNDS,
+) {
     const tiers = [...(event.tiers ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const { capacity, sold } = totals(tiers);
     const venue = event.venue ?? {};
@@ -116,9 +132,10 @@ export function toAdminEvent(event: EventRecord, now: Date, sales: AdminSales = 
         capacity,
         sold,
         gross: centavosToPesos(sales.grossCentavos),
-        refunded: false,
+        refunded:
+            event.status === 'cancelled' && sales.bookingCount === 0 && refunds.openCount === 0,
         bookingCount: sales.bookingCount,
-        refundedCount: 0,
+        refundedCount: refunds.startedCount,
         createdAt: iso(event.createdAt),
         updatedAt: iso(event.updatedAt),
         tiers: tiers.map(toAdminTier),
