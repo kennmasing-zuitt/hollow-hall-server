@@ -50,6 +50,8 @@ npm run verify -- map-check
 
 ## What proves it works
 
+- EBS-105 (limit): the verify server sets `ENQUIRY_RATE_LIMIT_MAX` to 10000 (the flow sends more than 5 enquiries from one account), so the 429 is proven by Vitest: `enquiryRateLimit.test.ts` (five 201 then 429 with the plain message and no sixth enquiry or `HHE` number used, per account, signed-out 401 costs nothing, a 422 counts, 8 parallel requests give exactly five 201 and three 429, `captureLogs`). Tests about other rules use `appWithEnquiryLimit(1000)`.
+
 - `flow enquiries`: 39 steps, every one ok (a run of this ticket: passed 39, failed 0). It covers 401 and CSRF 403, 201 with `HHE-<today>-0001` (mobile `+639175550142`, name `Verify User` and e-mail from the session, body `name`, `email`, `userId` and `status` ignored), the next number, party size 8 (the fallback limit) and 9 (422), 0 and 1.5 (422), mobile, occasion, notes and company 422, 404 (unknown, malformed, draft), 409 (GA tier, unknown tier, cancelled event), the event's tier numbers equal before and after, the v2 twin, and no hold, payment or booking written with the counter at 4.
 - `npm run verify -- api` run of the commands above: 28 calls, each matched its `--expect`.
 - `flow events` (36), `flow admin-events` (55) and `flow logging` (41) still pass. `map-check` lists the six new routes (v1 and v2) in the map and in a flow. `doctor` has a check that the module is mounted and `required indexes present` includes the two new indexes.
