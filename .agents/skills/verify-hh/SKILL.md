@@ -52,6 +52,8 @@ npm run verify -- flow event-cancel                         # EBS-67: admin even
 npm run verify -- flow smoke                                   # health, lookup, register 201/409/422, removed routes 404
 npm run verify -- flow logging                                 # sentinel secrets in URL, headers and body, then reads the server log: none leaked
 npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
+npm run verify -- flow contract                                # EBS-69: the 41 v1 pairs as visitor, customer, other customer, admin and no-CSRF browser; writes contract-matrix.json (fake provider); seeds itself first and cleans up
+npm run verify -- contract-check                               # EBS-69: the 41 pairs of endpoints.ts against the saved Confluence page (no instance needed)
 ```
 
 - `api <METHOD> <path> [json]`: the body is one JSON argument in single quotes. `--expect <status>` makes the command fail (exit 1) on another status.
@@ -85,6 +87,7 @@ Never kill mongod, node or Chrome by name: other checkouts and agents run their 
 - `scripts/verify/cli.mjs`, `core.mjs`: shared core (copied unchanged from the Hermes `verify-core` skill, version 1; change it there first). Prettier ignores them.
 - `scripts/verify/project.mjs`: this app's layer (build/serve, doctor, `api`, `FLOWS`, `map-check`).
 - `scripts/verify/stack.mjs`: the process that `up` starts. It runs mongod, initiates `rs0`, runs `migrate-mongo up`, then runs `node dist/server.js`.
+- `scripts/verify/contract-check.mjs`: the page-versus-fixture comparison behind `contract-check` and `contractPage.test.ts`. `scripts/verify/flows/contract.mjs`: `flow contract`.
 - `scripts/verify/list-routes.mjs`: prints the mounted routes from the source (`node --import tsx`), for map-check.
 - `scripts/verify/db-check.mjs`: asks the verify database for pending migrations and missing required indexes (`node --import tsx`, the same code the API uses at start-up), for doctor.
 
