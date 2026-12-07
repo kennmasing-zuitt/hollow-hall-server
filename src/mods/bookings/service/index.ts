@@ -1,3 +1,4 @@
+import { cancelBookingTx, cancelMine } from './cancelBooking.js';
 import { convertHold } from './convertHold.js';
 import { eventTotals } from './eventTotals.js';
 import { recordLatePayment } from './recordLatePayment.js';
@@ -12,6 +13,8 @@ export type {
     RefundRecord,
     RefundStatus,
 } from '../db/booking.types.js';
+export { BookingCancelConflictError } from './errors.js';
+export type { CancelBookingOptions, CancelledBooking } from './cancelBooking.js';
 export { DATE_FILTERS } from './dateRange.js';
 export type { DateFilter } from './dateRange.js';
 export { ADMIN_BOOKINGS_PAGE_SIZE, EXPORT_MAX_BOOKINGS } from './reads.js';
@@ -26,11 +29,14 @@ export type {
     RefundScanCursor,
 } from '../db/repository/index.js';
 
-// The read functions (EBS-64) serve the booking routes; EBS-66 (cancel) adds the write. The refund
+// The read functions (EBS-64) serve the booking routes; `cancelMine` (EBS-66) is the buyer's cancel and
+// `cancelBookingTx` its transition, which the event cancel (EBS-67) calls in its own transaction. The refund
 // functions are for the refunds module (EBS-65). The payments module (EBS-63) calls
 // `convertHold` or `recordLatePayment`, then `setConfirmationEmail` after the e-mail was tried.
 // All three run inside the caller's transaction; `eventTotals` is a plain read.
 export const bookingsService = {
+    cancelBookingTx,
+    cancelMine,
     claimRefundAttempt: refunds.claimRefundAttempt,
     convertHold,
     countRefunds: refunds.countRefunds,

@@ -1,3 +1,4 @@
+import { cancelConfirmed } from './cancelConfirmed.js';
 import { claimRefundAttempt } from './claimRefundAttempt.js';
 import { eventTotals } from './eventTotals.js';
 import { findByRef, findOwnedByRefWithSecret } from './findBooking.js';
@@ -29,6 +30,7 @@ export type {
 } from './listRefunds.js';
 
 export const bookingsRepository = {
+    cancelConfirmed,
     claimRefundAttempt,
     countAdmin,
     countAllBookings,
