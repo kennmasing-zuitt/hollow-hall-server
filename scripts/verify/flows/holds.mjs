@@ -4,7 +4,8 @@
 // customers and a visitor, then drives the routes (and their /api/v2 twins) with success and the
 // main failures. Stock is read back through GET /events/:id after each change. The last step
 // removes the holds and the extra event again (other flows check that no hold exists).
-import { EVENT_IDS, buildHoldsEvent } from '../fixtures/events.mjs';
+import mongoose from 'mongoose';
+import { EVENT_IDS, buildCancelEvent, buildHoldsEvent } from '../fixtures/events.mjs';
 import { seedEvents } from './events.mjs';
 
 const BASE = '/api/v1/holds';
@@ -16,6 +17,20 @@ const UNAVAILABLE = 'Those tickets are not available any more.';
 const QTY = 'Choose between 1 and 6 tickets.';
 const H = EVENT_IDS.holds;
 const KEY = 'verify-holds-key-1';
+const CAP = EVENT_IDS.holdCap;
+// The three tiers of the Hold Cap event as the editor sends them (ids keep the stock); GA closes at `closes`
+const capTiers = (closes) => [
+    {
+        id: 'ga',
+        name: 'General admission',
+        type: 'ga',
+        price: 1500,
+        quantity: 100,
+        salesEndAt: closes,
+    },
+    { id: 'vip', name: 'VIP', type: 'vip', price: 4500, quantity: 50 },
+    { id: 'last', name: 'Last row', type: 'ga', price: 999, quantity: 1 },
+];
 
 const sameKeys = (a, keys) =>
     Object.keys(a ?? {})
@@ -316,13 +331,141 @@ export function holdsFlow({ withVerifyDb, signInAs, Browser }) {
                     };
                 },
             },
+            // ----- the deadline is capped at the sales close (EBS-105): its own event, moved by the admin through the API
+            {
+                name: 'cap: add the Verify Hold Cap event (3 days away) and sign in an admin',
+                custom: async (ctx) => {
+                    await withVerifyDb(
+                        (db) =>
+                        db.collection('events').insertOne(buildCancelEvent(CAP, 'Verify Hold Cap', new Date(Date.now() + 3 * 24 * 60 * 60 * 1000))), // prettier-ignore
+                    );
+                    ctx.admin = new Browser(ctx.browser.origin);
+                    await signInAs(ctx.admin, 'verify-admin@example.com', { admin: true });
+                    return { ok: Boolean(ctx.admin.sid) };
+                },
+            },
+            {
+                name: 'cap: the admin sets the GA sales close to 5 minutes from now: 200',
+                custom: async (ctx) => {
+                    ctx.closes = new Date(Date.now() + 5 * 60_000).toISOString();
+                    const res = await ctx.admin.request('PATCH', `/api/v1/admin/events/${CAP}`, { tiers: capTiers(ctx.closes) }); // prettier-ignore
+                    return {
+                        ok:
+                            res.status === 200 &&
+                            res.body?.event?.tiers?.find((t) => t.id === 'ga')?.salesEndAt ===
+                                ctx.closes,
+                        detail: `HTTP ${res.status}`,
+                    };
+                },
+            },
+            step(
+                'cap: a GA hold made now ends at the sales close, not 20 minutes from now: 201, expiresAt = salesEndAt',
+                `POST ${BASE}`,
+                () => [
+                    'POST',
+                    BASE,
+                    { eventId: CAP, lines: [{ tierId: 'ga', qty: 2 }] },
+                    {},
+                    { browser: 'cust' },
+                ],
+                201,
+                (b, ctx) => {
+                    // prettier-ignore
+                    ctx.capHold = b?.hold?.id;
+                    const minutes =
+                        (Date.parse(b.hold.expiresAt) - Date.parse(b.hold.serverNow)) / 60000;
+                    return (
+                        b.hold.expiresAt === ctx.closes &&
+                        b.hold.holdMinutes === 20 &&
+                        minutes > 4 &&
+                        minutes < 5.01
+                    );
+                },
+            ),
+            at('PUT', 'cap: changing the tickets of that hold keeps the deadline (never grows): 200, same expiresAt', `${BASE}/:id`, id('capHold'), { lines: [{ tierId: 'ga', qty: 3 }] }, 200, (b, ctx) => b.hold.expiresAt === ctx.closes && b.hold.qty === 3), // prettier-ignore
+            step(
+                'cap: a VIP hold (no sales close) still lasts 30 minutes: 201, expiresAt about 30 minutes ahead',
+                `POST ${BASE}`,
+                () => [
+                    'POST',
+                    BASE,
+                    { eventId: CAP, lines: [{ tierId: 'vip', qty: 1 }] },
+                    {},
+                    { browser: 'cust' },
+                ],
+                201,
+                (b, ctx) => {
+                    // prettier-ignore
+                    ctx.capVip = b?.hold?.id;
+                    const minutes =
+                        (Date.parse(b.hold.expiresAt) - Date.parse(b.hold.serverNow)) / 60000;
+                    return b.hold.holdMinutes === 30 && minutes > 29 && minutes < 30.01;
+                },
+            ),
+            {
+                name: 'cap: the admin moves the GA sales close to the past: 200',
+                custom: async (ctx) => {
+                    const past = new Date(Date.now() - 60_000).toISOString();
+                    const res = await ctx.admin.request('PATCH', `/api/v1/admin/events/${CAP}`, { tiers: capTiers(past) }); // prettier-ignore
+                    return { ok: res.status === 200, detail: `HTTP ${res.status}` };
+                },
+            },
+            {
+                // Review round 1, D-1: the edit cuts the hold that already exists, not only new ones
+                name: 'cap: the edit cut the active GA hold to the new close (expiresAt <= now, still active) and left the VIP hold at about 30 minutes',
+                custom: async (ctx) => {
+                    const { ObjectId } = mongoose.Types;
+                    const rows = await withVerifyDb((db) =>
+                        db.collection('holds').find({ _id: { $in: [new ObjectId(ctx.capHold), new ObjectId(ctx.capVip)] } }).toArray()); // prettier-ignore
+                    const ga = rows.find((h) => String(h._id) === ctx.capHold);
+                    const vip = rows.find((h) => String(h._id) === ctx.capVip);
+                    const vipMinutes = (vip?.expiresAt - Date.now()) / 60000;
+                    return {
+                        ok:
+                            ga?.status === 'active' &&
+                            ga.expiresAt.getTime() <= Date.now() &&
+                            vip?.status === 'active' &&
+                            vipMinutes > 28 &&
+                            vipMinutes < 30.01,
+                        detail: JSON.stringify({ gaExpiresAt: ga?.expiresAt, vipMinutes: Math.round(vipMinutes) }), // prettier-ignore
+                    };
+                },
+            },
+            step('cap: a new GA hold after the sales close: 409', `POST ${BASE}`, () => ['POST', BASE, { eventId: CAP, lines: [{ tierId: 'ga', qty: 1 }] }, {}, { browser: 'cust' }], 409, (b) => b?.message === UNAVAILABLE), // prettier-ignore
+            at('PUT', 'cap: changing the GA hold after the live sales close: 410, the hold has ended', `${BASE}/:id`, id('capHold'), { lines: [{ tierId: 'ga', qty: 4 }] }, 410, (b) => b?.message === GONE), // prettier-ignore
+            step('cap: paying for the GA hold after the live sales close: 410, no payment written', `POST /api/v1/holds/:id/payments`, (ctx) => ['POST', `${BASE}/${ctx.capHold}/payments`, { method: 'card', token: 'tok_test_ok_cap' }, {}, { browser: 'cust' }], 410, (b) => b?.message === GONE), // prettier-ignore
+            {
+                name: 'cap: the admin moves the event start (and gates) to 3 minutes from now: 200, and the VIP hold (no close) is cut to the new start',
+                custom: async (ctx) => {
+                    const { ObjectId } = mongoose.Types;
+                    const start = new Date(Date.now() + 3 * 60_000);
+                    const res = await ctx.admin.request('PATCH', `/api/v1/admin/events/${CAP}`, { startsAt: start.toISOString(), gatesAt: new Date(start.getTime() - 60_000).toISOString() }); // prettier-ignore
+                    const vip = await withVerifyDb((db) =>
+                        db.collection('holds').findOne({ _id: new ObjectId(ctx.capVip) })); // prettier-ignore
+                    return {
+                        ok: res.status === 200 && vip?.expiresAt?.getTime() === start.getTime(),
+                        detail: `HTTP ${res.status}, vip expiresAt ${vip?.expiresAt?.toISOString()}`,
+                    };
+                },
+            },
+            {
+                name: 'cap: no payment was written by the refused attempt',
+                custom: async () => {
+                    const n = await withVerifyDb((db) =>
+                        db.collection('payments').countDocuments(),
+                    );
+                    return { ok: n === 0, detail: `${n} payments` };
+                },
+            },
+
             {
                 // `flow admin-events` and `flow enquiries` check that no hold exists
-                name: 'clean up: remove the holds and the Verify Holds event, so the other flows start clean',
+                name: 'clean up: remove the holds and the Verify Holds and Hold Cap events, so the other flows start clean',
                 custom: async () => {
                     const left = await withVerifyDb(async (db) => {
                         await resetHolds(db);
                         await db.collection('events').deleteOne({ _id: buildHoldsEvent()._id });
+                        await db.collection('events').deleteOne({ _id: buildCancelEvent(CAP, '', new Date())._id }); // prettier-ignore
                         return db.collection('holds').countDocuments();
                     });
                     return { ok: left === 0, detail: `${left} holds left` };

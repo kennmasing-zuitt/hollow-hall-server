@@ -10,7 +10,7 @@ Routes: `POST /api/v1/auth/lookup` (and its `POST /api/v2/auth/lookup` twin)
 - Body `{ email }`: trimmed, lowercased, at most 254 characters, valid format. Other keys are dropped.
 - 200 `{ "exists": true | false }` with `Cache-Control: no-store`. The answer is the same shape for a hit and a miss.
 - 422 `{ "message": "Check the highlighted fields.", "errors": { "email": "..." } }` for a missing or bad email.
-- It reveals whether an email exists (the ticket accepts this). `lookupLimiter` counts every request, answers of every kind (200 and 422), 30 per 15 minutes per IP (`LOOKUP_RATE_LIMIT_MAX`), then 429 `{ "message": "Too many requests. Try again later." }`. TODO(EBS-55): Kenneth confirms the threshold. `authLimiter` counts failures only, so it could not slow this down.
+- It reveals whether an email exists (the ticket accepts this). `lookupLimiter` counts every request, answers of every kind (200 and 422), 30 per 15 minutes per IP (`LOOKUP_RATE_LIMIT_MAX`), then 429 `{ "message": "Too many requests. Try again later." }`. The threshold of 30 is confirmed (2026-12-07, EBS-105). `authLimiter` counts failures only, so it could not slow this down.
 - The email is never logged (the request line has the route template, no body).
 
 ## How to get to it (user POV)

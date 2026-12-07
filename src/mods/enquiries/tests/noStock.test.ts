@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import {
     ENQUIRIES_URLS,
+    appWithEnquiryLimit,
     buyer,
     enquiryBody,
     enquiryDocs,
@@ -16,7 +17,7 @@ const count = (name: string): Promise<number> =>
 describe('an enquiry never touches stock, holds, bookings or payments', () => {
     it('leaves the event and every tier byte for byte as they were, after valid and invalid enquiries', async () => {
         const event = await insertSkyboxEvent({}, { boxes: 5, booked: 2 });
-        const { client } = await buyer();
+        const { client } = await buyer({}, appWithEnquiryLimit(1000));
         const before = await stockSnapshot();
         expect(before).toContain('"boxes":5');
 
@@ -49,7 +50,7 @@ describe('an enquiry never touches stock, holds, bookings or payments', () => {
 
     it('moves no stock when many enquiries arrive together', async () => {
         const event = await insertSkyboxEvent();
-        const { client } = await buyer();
+        const { client } = await buyer({}, appWithEnquiryLimit(1000));
         const before = await stockSnapshot();
 
         const results = await Promise.all(

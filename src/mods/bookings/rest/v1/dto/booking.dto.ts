@@ -1,6 +1,6 @@
 import { centavosToPesos } from '../../../../../shared/money.js';
 import type { BookingRecord } from '../../../db/booking.types.js';
-import { CANCEL_CUTOFF_MS } from '../../../service/cancelCutoff.js';
+import { cancelUntil } from '../../../service/cancelCutoff.js';
 
 // The public booking, in the shape of the client mock's `present()` (src/mocks/bookings.js):
 // pesos, flat venue fields, a computed `tier` (the first line), and the cancel window worked out
@@ -83,12 +83,15 @@ export const toBookingLines = (booking: Pick<BookingRecord, 'items'>): BookingLi
         inclusions: [...line.inclusions],
     }));
 
-function baseView(booking: BookingRecord, now: Date): BookingView {
+// `cancelUntilAt` is the live cancel deadline the caller loaded (bookingsService.cancelDeadlines),
+// the same moment the cancel enforces. Without it the deadline comes from the booking's frozen
+// start (no live event to read), as in unit tests.
+function baseView(booking: BookingRecord, now: Date, cancelUntilAt?: Date): BookingView {
     const { event } = booking;
     const { venue } = event;
     const first = booking.items[0];
     if (!first) throw new Error(`Booking ${booking.ref} has no lines`);
-    const cancelUntilMs = event.startsAt.getTime() - CANCEL_CUTOFF_MS;
+    const cancelUntilMs = (cancelUntilAt ?? cancelUntil({ startsAt: event.startsAt })).getTime();
     return {
         ref: booking.ref,
         status: booking.status,
@@ -143,16 +146,20 @@ function baseView(booking: BookingRecord, now: Date): BookingView {
 }
 
 // A row of "My bookings": never the QR code, even for the owner, and never the secret.
-export const toBookingListItem = (booking: BookingRecord, now: Date = new Date()): BookingView =>
-    baseView(booking, now);
+export const toBookingListItem = (
+    booking: BookingRecord,
+    now: Date = new Date(),
+    cancelUntilAt?: Date,
+): BookingView => baseView(booking, now, cancelUntilAt);
 
 // One booking. `qrCode` only when the viewer owns it and it is confirmed.
 export function toBookingDetail(
     booking: WithSecret,
     viewerId: unknown,
     now: Date = new Date(),
+    cancelUntilAt?: Date,
 ): BookingDetailView {
-    const view: BookingDetailView = baseView(booking, now);
+    const view: BookingDetailView = baseView(booking, now, cancelUntilAt);
     const isOwner = String(booking.userId) === String(viewerId);
     if (isOwner && booking.status === 'confirmed' && booking.qrSecret) {
         view.qrCode = `HHB1:${booking.ref}.${booking.qrSecret}`;
@@ -162,5 +169,8 @@ export function toBookingDetail(
 
 // One booking for an administrator: the same purchase details, and never the QR code. The code is
 // the owner's alone, whatever the viewer's role.
-export const toAdminBookingDetail = (booking: BookingRecord, now: Date = new Date()): BookingView =>
-    baseView(booking, now);
+export const toAdminBookingDetail = (
+    booking: BookingRecord,
+    now: Date = new Date(),
+    cancelUntilAt?: Date,
+): BookingView => baseView(booking, now, cancelUntilAt);

@@ -9,8 +9,8 @@ export const EVENT_STATUSES = ['draft', 'on_sale', 'cancelled'] as const;
 export const VISIBILITIES = ['public', 'unlisted'] as const;
 export const TIER_TYPES = ['ga', 'vip', 'enquire'] as const;
 
-// TODO(EBS-59): the ERD says "fixed list" without values. These come from the client Home chips
-// ("Free" left out: there are no free events). Kenneth confirms.
+// The ERD says "fixed list" without values. These come from the client Home chips ("Free" left
+// out: there are no free events). Confirmed 2026-12-07 (EBS-105).
 export const EVENT_CATEGORIES = ['P-Pop', 'OPM', 'Bands', 'Comedy', 'Festivals'] as const;
 
 export const MAX_TIERS = 5;
@@ -129,6 +129,10 @@ export const EventSchema = new Schema(
         presentedBy: { type: String, trim: true, maxlength: 120 },
         description: { type: String, trim: true, maxlength: 200 },
         startsAt: { type: Date, required: [isPublished, 'Set the start time.'] },
+        // When the admin last changed `startsAt` of an on-sale event. Private: never in an API
+        // response. It only widens the buyer's cancel window after a reschedule (EBS-105, 1C).
+        // TODO(EBS-105): not in the approved ERD v7; the lead adds it to the ERD.
+        rescheduledAt: { type: Date },
         // Public `doorsAt`
         gatesAt: { type: Date },
         doorsLabel: { type: String, trim: true, maxlength: 40 },

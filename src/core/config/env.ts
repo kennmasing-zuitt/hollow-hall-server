@@ -38,11 +38,15 @@ export const env = cleanEnv(
         SESSION_COOKIE_SECURE: bool({ default: true, devDefault: false }),
         BCRYPT_SALT_ROUNDS: num({ default: 10 }),
         CORS_ORIGINS: commaList({ devDefault: ['http://localhost:5173'] }),
-        AUTH_RATE_LIMIT_MAX: num({ default: 5, devDefault: 50 }),
+        // Failed sign-in tries per IP per 15 minutes (EBS-105: 10, because mobile users share IPs).
+        // Register and reset-password use the same value.
+        AUTH_RATE_LIMIT_MAX: num({ default: 10, devDefault: 50 }),
         LOOKUP_RATE_LIMIT_MAX: num({ default: 30 }),
         // GET /bookings/:id returns the ticket QR text, so it has its own per-IP limit (EBS-64).
-        // TODO(EBS-64): Kenneth confirms the threshold (60 per 15 minutes per IP is the default).
+        // 60 per 15 minutes per IP: confirmed 2026-12-07 (EBS-105).
         BOOKING_LOOKUP_RATE_LIMIT_MAX: num({ default: 60 }),
+        // POST /enquiries: per signed-in account per hour (EBS-105).
+        ENQUIRY_RATE_LIMIT_MAX: num({ default: 5 }),
         // Password reset (EBS-73): per email and per IP, per hour (ticket values).
         FORGOT_PASSWORD_EMAIL_LIMIT: num({ default: 3 }),
         FORGOT_PASSWORD_IP_LIMIT: num({ default: 10 }),

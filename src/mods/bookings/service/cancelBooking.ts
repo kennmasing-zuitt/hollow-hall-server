@@ -6,11 +6,8 @@ import { refundsService } from '../../refunds/service/index.js';
 import { REFUND_REASONS } from '../db/booking.model.js';
 import type { BookingWithSecret } from '../db/booking.types.js';
 import { bookingsRepository } from '../db/repository/index.js';
-import { CANCEL_CUTOFF_MS } from './cancelCutoff.js';
+import { cancelDeadlines } from './cancelDeadlines.js';
 import { BookingCancelConflictError } from './errors.js';
-
-// TODO(EBS-66): the cutoff uses the booking's frozen `event.startsAt` (what `cancelUntil` shows the
-// buyer). Kenneth decides whether a rescheduled event moves it.
 
 export interface CancelBookingOptions {
     // The buyer's id for a customer cancel; left out when the event is cancelled (EBS-67)
@@ -60,7 +57,7 @@ export async function cancelBookingTx(
     return { booking: cancelled, refundCreated: started.created };
 }
 
-// The buyer cancels their whole booking (POST /bookings/:id/cancel). The owner is part of every
+// The buyer cancels their whole booking (POST /bookings/:id/cancel), until `cancelUntil`. The owner is part of every
 // query, so another user's booking is the same 404 as one that does not exist. The refund is sent
 // to the provider after the commit and never inside the transaction; an outage leaves it `pending`
 // for the refund timer, and never undoes the cancel.
@@ -72,7 +69,9 @@ export async function cancelMine(
     const current = await bookingsRepository.findOwnedByRefWithSecret(ref, userId);
     if (!current) throw new NotFoundError('Booking not found.');
     if (current.status !== 'confirmed') throw new BookingCancelConflictError('not_cancellable');
-    if (now.getTime() >= current.event.startsAt.getTime() - CANCEL_CUTOFF_MS) {
+    // The cutoff follows the live event (a reschedule moves it, EBS-105): see cancelUntil
+    const deadlines = await cancelDeadlines([current]);
+    if (now.getTime() >= deadlines(current).getTime()) {
         throw new BookingCancelConflictError('cancel_closed');
     }
 

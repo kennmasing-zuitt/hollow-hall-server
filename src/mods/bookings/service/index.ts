@@ -1,4 +1,5 @@
 import { cancelBookingTx, cancelMine } from './cancelBooking.js';
+import { cancelDeadlines } from './cancelDeadlines.js';
 import { cancelEvent } from './cancelEvent.js';
 import { convertHold } from './convertHold.js';
 import { drainEventCancel } from './drainEventCancel.js';
@@ -17,6 +18,7 @@ export type {
 } from '../db/booking.types.js';
 export { BookingCancelConflictError } from './errors.js';
 export type { CancelBookingOptions, CancelledBooking } from './cancelBooking.js';
+export type { CancelDeadlines } from './cancelDeadlines.js';
 export { DATE_FILTERS } from './dateRange.js';
 export type { DateFilter } from './dateRange.js';
 export { ADMIN_BOOKINGS_PAGE_SIZE, EXPORT_MAX_BOOKINGS } from './reads.js';
@@ -43,6 +45,8 @@ export type {
 // All three run inside the caller's transaction; `eventTotals` is a plain read.
 export const bookingsService = {
     cancelBookingTx,
+    // For the booking views (EBS-105): the moment each booking can be cancelled until
+    cancelDeadlines,
     cancelEvent,
     cancelMine,
     claimRefundAttempt: refunds.claimRefundAttempt,

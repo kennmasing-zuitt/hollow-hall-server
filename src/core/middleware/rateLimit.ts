@@ -14,7 +14,7 @@ export const apiLimiter = rateLimit({
 
 // Each caller builds its own, so register failures do not count against sign-in. A function, so
 // a test can build a router with a low limit.
-// TODO(EBS-51): Kenneth confirms the threshold (5 failed tries per 15 minutes per IP is the default).
+// 10 failed tries per 15 minutes per IP (EBS-105, Kenneth 2026-12-07: mobile users share IPs).
 export const createAuthLimiter = (limit: number = env.AUTH_RATE_LIMIT_MAX) =>
     rateLimit({
         windowMs: 15 * 60_000,
@@ -30,7 +30,7 @@ export const authLimiter = createAuthLimiter();
 // Email lookup tells anyone whether an address has an account. authLimiter counts failures only,
 // so it cannot slow enumeration: this one counts every request. A function, so a test can build
 // a router with a low limit.
-// TODO(EBS-55): Kenneth confirms the threshold (30 per 15 minutes per IP is the default).
+// 30 per 15 minutes per IP: confirmed 2026-12-07 (EBS-105).
 export const createLookupLimiter = (limit: number = env.LOOKUP_RATE_LIMIT_MAX) =>
     rateLimit({
         windowMs: 15 * 60_000,
@@ -43,7 +43,7 @@ export const createLookupLimiter = (limit: number = env.LOOKUP_RATE_LIMIT_MAX) =
 // The booking detail is the only route that returns the ticket QR text, so a guesser must not be
 // able to try references quickly. It counts every request, found or not (a 404 costs the same as a
 // 200). A function, so a test can build a router with a low limit.
-// TODO(EBS-64): Kenneth confirms the threshold (60 per 15 minutes per IP is the default).
+// 60 per 15 minutes per IP: confirmed 2026-12-07 (EBS-105).
 export const createBookingLookupLimiter = (limit: number = env.BOOKING_LOOKUP_RATE_LIMIT_MAX) =>
     rateLimit({
         windowMs: 15 * 60_000,
@@ -78,5 +78,25 @@ export const createForgotPasswordEmailLimiter = (limit: number = env.FORGOT_PASS
         keyGenerator: (req) => {
             const { email } = req.validatedData as { email: string };
             return createHash('sha256').update(email).digest('hex');
+        },
+    });
+
+const ENQUIRY_TOO_MANY = { message: 'Too many enquiries. Try again in an hour.' };
+
+// POST /enquiries, per signed-in account (EBS-105: 5 per hour). It runs after `authenticate`, so
+// `req.user` is set and the key is never the IP: two buyers behind one address do not share a
+// budget. It counts every request that reaches it, valid or not. A function, so a test can build
+// a router with a low limit.
+export const createEnquiryLimiter = (limit: number = env.ENQUIRY_RATE_LIMIT_MAX) =>
+    rateLimit({
+        windowMs: HOUR_MS,
+        limit,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: ENQUIRY_TOO_MANY,
+        keyGenerator: (req) => {
+            const id = req.user?.id;
+            if (!id) throw new Error('Enquiry limiter needs a signed-in user.');
+            return `user:${id}`;
         },
     });

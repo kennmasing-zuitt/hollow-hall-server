@@ -97,10 +97,21 @@ export async function frozenOf(ref: string): Promise<Record<string, unknown>> {
     return rest;
 }
 
-export const setStartsAt = (ref: string, startsAt: Date): Promise<unknown> =>
-    mongoose.connection
+// Sets the start on the booking's frozen copy AND on the live event: the cancel window follows the
+// live event (EBS-105), the frozen copy is what the booking shows.
+export const setStartsAt = async (ref: string, startsAt: Date): Promise<void> => {
+    const booking = await bookingDocOf(ref);
+    await mongoose.connection
         .collection('bookings')
         .updateOne({ ref }, { $set: { 'event.startsAt': startsAt } });
+    await setLiveEvent(String((booking?.event as { id: unknown }).id), { startsAt });
+};
+
+// Writes fields on the live event of a booking (not its frozen copy)
+export const setLiveEvent = (eventId: string, set: Record<string, unknown>): Promise<unknown> =>
+    mongoose.connection
+        .collection('events')
+        .updateOne({ _id: new mongoose.Types.ObjectId(eventId) }, { $set: set });
 
 export const setBookingStatus = (ref: string, status: string): Promise<unknown> =>
     mongoose.connection.collection('bookings').updateOne({ ref }, { $set: { status } });

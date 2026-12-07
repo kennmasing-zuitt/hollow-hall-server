@@ -8,7 +8,7 @@ export const ADMIN_PAGE_SIZE = 12;
 export const NOT_BY_ENQUIRY = 'This ticket type is not taken by enquiry.';
 
 // The most replies one enquiry keeps, failed ones included (they stay with the enquiry, no TTL).
-// TODO(EBS-70): the ticket leaves this bound open; 50 is the simplest safe default.
+// 50 replies: confirmed 2026-12-07 (EBS-105).
 export const MAX_REPLIES = 50;
 
 export const REPLY_IN_FLIGHT = 'This reply is already being sent.';

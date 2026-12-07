@@ -1,6 +1,7 @@
 import { adminEventsService } from './admin/index.js';
 import { tierAvailability } from './availability.js';
 import { bookingSnapshot } from './bookingSnapshot.js';
+import { getCancelTimes } from './cancelTimes.js';
 import { isCancelled, listCancelledEventIds } from './cancelledEvents.js';
 import { getPick } from './getPick.js';
 import { getPublicEvent } from './getPublicEvent.js';
@@ -18,6 +19,8 @@ export const eventsService = {
     commitStock,
     // For the enquiry inbox (EBS-68): title, start and venue of events, any status
     eventSummaries,
+    // For the buyer's cancel window (EBS-105): the live start and the last reschedule
+    getCancelTimes,
     getPick,
     getPublicEvent,
     // For the hold view (EBS-61): the live acts, doors time and tiers
@@ -34,4 +37,7 @@ export const eventsService = {
     // For hold creation (EBS-61)
     tierAvailability,
 };
+export type { CancelTimes } from './cancelTimes.js';
 export type { HoldEventView } from './holdEvent.js';
+export { setEventTimesSavedHook } from './admin/eventSavedHook.js';
+export type { EventTimesSavedHook } from './admin/eventSavedHook.js';

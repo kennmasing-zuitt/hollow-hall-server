@@ -5,6 +5,7 @@ import { usersService } from '../../users/service/index.js';
 import type { HoldRecord } from '../db/hold.types.js';
 import { holdsRepository } from '../db/repository/index.js';
 import { TicketsUnavailableError } from './errors.js';
+import { cappedExpiry, holdCapFor } from './holdCap.js';
 import { withLiveEvent, type HoldResult } from './holdResult.js';
 import { normalizeLines, type LineInput } from './normalizeLines.js';
 import { priceLines } from './priceLines.js';
@@ -29,9 +30,8 @@ const isDuplicateKey = (err: unknown): boolean =>
 // Holds the tickets for a signed-in user: reads the event, prices the lines from it, takes the
 // stock with one conditional write and inserts the hold, all in one transaction. Any failure
 // aborts the transaction, so tickets taken for a hold that was not saved come back at once.
-// The deadline is now + the longest hold time of the chosen tiers.
-// TODO(EBS-61): no cap at the show start or the sales close (open point on the ticket): the
-// simplest default, as in the client mock.
+// The deadline is now + the longest hold time of the chosen tiers, cut at the earliest sales close
+// of those tiers (or the event start where a tier has none): see holdCap (EBS-105).
 export async function createHold(
     userId: string,
     input: CreateHoldInput,
@@ -50,7 +50,14 @@ export async function createHold(
             }
 
             const event = await eventsService.getPublicEvent(input.eventId, session);
-            const priced = priceLines(event, normalizeLines(input.lines), new Map(), now);
+            const lines = normalizeLines(input.lines);
+            const priced = priceLines(event, lines, new Map(), now);
+            // A zero-length hold is never saved (tier availability already refuses these times)
+            const cap = holdCapFor(
+                event,
+                lines.map((line) => line.tierId),
+            );
+            if (cap.getTime() <= now.getTime()) throw new TicketsUnavailableError();
             if (!(await eventsService.reserveStock(event._id, priced.take, session))) {
                 throw new TicketsUnavailableError();
             }
@@ -61,7 +68,10 @@ export async function createHold(
                 {
                     userId: user._id,
                     eventId: event._id,
-                    expiresAt: new Date(now.getTime() + priced.holdMinutes * MINUTE_MS),
+                    expiresAt: cappedExpiry(
+                        new Date(now.getTime() + priced.holdMinutes * MINUTE_MS),
+                        cap,
+                    ),
                     holdMinutes: priced.holdMinutes,
                     event: {
                         id: event._id,
