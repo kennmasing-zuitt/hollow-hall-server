@@ -82,7 +82,7 @@ describe('the three MVP emails reach the SMTP server', () => {
 
         expect(catcher.messages).toHaveLength(3);
         expect(catcher.messages.map((m) => m.from)).toEqual(
-            Array(3).fill('no-reply@hollowhall.masings.com'),
+            Array(3).fill('no-reply@mail.hollowhall.masings.com'),
         );
         const reset = catcher.messages.find((m) => m.to.includes('reset.me@example.com'));
         expect(reset?.text).toMatch(/\/reset-password#token=/);

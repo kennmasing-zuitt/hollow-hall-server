@@ -69,7 +69,7 @@ export const env = cleanEnv(
         SMTP_PASS: nonEmptyStr({ devDefault: '' }),
         // TODO(EBS-72): Kenneth adds SPF and DKIM DNS records for hollowhall.masings.com (from the
         // chosen SMTP relay) before real mail leaves this address.
-        EMAIL_FROM: email({ default: 'no-reply@hollowhall.masings.com' }),
+        EMAIL_FROM: email({ default: 'no-reply@mail.hollowhall.masings.com' }),
         SMTP_TIMEOUT_MS: num({ default: 10_000 }),
         // Profile photos (EBS-57): the folder of the local-disk photo storage, relative to the
         // working directory or absolute. TODO(EBS-57): cloud storage replaces the local folder.

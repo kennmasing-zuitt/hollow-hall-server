@@ -45,7 +45,7 @@ describe('sendEmail: success', () => {
     });
 
     it('uses the placeholder sender by default', () => {
-        expect(env.EMAIL_FROM).toBe('no-reply@hollowhall.masings.com');
+        expect(env.EMAIL_FROM).toBe('no-reply@mail.hollowhall.masings.com');
     });
 
     it.each([

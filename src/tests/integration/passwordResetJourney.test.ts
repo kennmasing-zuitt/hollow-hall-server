@@ -59,7 +59,7 @@ describe('forgot-password: the same answer for every email', () => {
         expect(unknown.body).toEqual(MESSAGE);
         expect(Object.keys(known.headers).sort()).toEqual(Object.keys(unknown.headers).sort());
         expect(catcher.messages.flatMap((m) => m.to)).toEqual([testUser.email]);
-        expect(catcher.messages[0]?.from).toBe('no-reply@hollowhall.masings.com');
+        expect(catcher.messages[0]?.from).toBe('no-reply@mail.hollowhall.masings.com');
     });
 
     it('does not wait for the mail: both answers come back while the SMTP server is still thinking', async () => {
