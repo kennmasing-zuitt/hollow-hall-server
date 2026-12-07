@@ -5,10 +5,22 @@ import type { BookingRecord } from '../../../db/booking.types.js';
 // pesos, flat venue fields, a computed `tier` (the first line), and the cancel window worked out
 // on the server. Never `userId`, `holdId`, `paymentId` or `qrSecret`.
 const CANCEL_CUTOFF_MS = 24 * 60 * 60 * 1000; // a whole-booking cancel closes 24 h before the start
-const METHOD_LABELS = { gcash: 'GCash', maya: 'Maya', card: 'Card' } as const;
+export const METHOD_LABELS = { gcash: 'GCash', maya: 'Maya', card: 'Card' } as const;
 
 // Only the owner's own record carries the code (findOwnedByRefWithSecret)
 type WithSecret = BookingRecord & { qrSecret?: string };
+
+// One tier line of the order: the price paid, frozen at confirmation. `lineTotal` is the unit price
+// times the quantity, worked out from whole centavos.
+export interface BookingLineView {
+    tierId: string;
+    name: string;
+    type: 'ga' | 'vip';
+    qty: number;
+    unitPrice: number;
+    lineTotal: number;
+    inclusions: string[];
+}
 
 export interface BookingView {
     ref: string;
@@ -28,7 +40,7 @@ export interface BookingView {
         city: string;
     };
     tier: { id: string; name: string; vip: boolean; inclusions: string[] };
-    items: { tierId: string; name: string; qty: number; unitPrice: number; inclusions: string[] }[];
+    items: BookingLineView[];
     qty: number;
     total: number;
     currency: string;
@@ -60,6 +72,17 @@ export interface BookingDetailView extends BookingView {
     qrCode?: string;
 }
 
+export const toBookingLines = (booking: Pick<BookingRecord, 'items'>): BookingLineView[] =>
+    booking.items.map((line) => ({
+        tierId: line.tierId,
+        name: line.name,
+        type: line.type,
+        qty: line.qty,
+        unitPrice: centavosToPesos(line.unitPriceCentavos),
+        lineTotal: centavosToPesos(line.unitPriceCentavos * line.qty),
+        inclusions: [...line.inclusions],
+    }));
+
 function baseView(booking: BookingRecord, now: Date): BookingView {
     const { event } = booking;
     const { venue } = event;
@@ -89,13 +112,7 @@ function baseView(booking: BookingRecord, now: Date): BookingView {
             vip: first.type === 'vip',
             inclusions: [...first.inclusions],
         },
-        items: booking.items.map((line) => ({
-            tierId: line.tierId,
-            name: line.name,
-            qty: line.qty,
-            unitPrice: centavosToPesos(line.unitPriceCentavos),
-            inclusions: [...line.inclusions],
-        })),
+        items: toBookingLines(booking),
         qty: booking.qty,
         total: centavosToPesos(booking.totalCentavos),
         currency: booking.currency,
@@ -142,3 +159,8 @@ export function toBookingDetail(
     }
     return view;
 }
+
+// One booking for an administrator: the same purchase details, and never the QR code. The code is
+// the owner's alone, whatever the viewer's role.
+export const toAdminBookingDetail = (booking: BookingRecord, now: Date = new Date()): BookingView =>
+    baseView(booking, now);

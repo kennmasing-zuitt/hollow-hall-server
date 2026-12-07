@@ -22,3 +22,15 @@ export const listOwned = async (
         .session(session ?? null)
         .lean<BookingRecord[]>();
 };
+
+// How many bookings the same filter matches (the total of the page)
+export const countOwned = async (
+    userId: Types.ObjectId | string,
+    statuses?: readonly BookingStatus[],
+    session?: ClientSession,
+): Promise<number> => {
+    return BookingModel.countDocuments({
+        userId,
+        ...(statuses ? { status: { $in: statuses } } : {}),
+    }).session(session ?? null);
+};

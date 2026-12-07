@@ -40,6 +40,19 @@ export const createLookupLimiter = (limit: number = env.LOOKUP_RATE_LIMIT_MAX) =
         message: tooMany,
     });
 
+// The booking detail is the only route that returns the ticket QR text, so a guesser must not be
+// able to try references quickly. It counts every request, found or not (a 404 costs the same as a
+// 200). A function, so a test can build a router with a low limit.
+// TODO(EBS-64): Kenneth confirms the threshold (60 per 15 minutes per IP is the default).
+export const createBookingLookupLimiter = (limit: number = env.BOOKING_LOOKUP_RATE_LIMIT_MAX) =>
+    rateLimit({
+        windowMs: 15 * 60_000,
+        limit,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: tooMany,
+    });
+
 const HOUR_MS = 60 * 60_000;
 
 // Forgot-password, per IP: counts every request, whatever the email (ticket: 10 per IP per hour).
