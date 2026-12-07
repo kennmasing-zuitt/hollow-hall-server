@@ -13,7 +13,12 @@ export type { EventTotalsRow } from './eventTotals.js';
 export type { NewBooking } from './insertBooking.js';
 export type { OwnedPage } from './listOwned.js';
 export type { RefundClaim } from './claimRefundAttempt.js';
-export type { ListRefundsFilter, RefundCounts } from './listRefunds.js';
+export type {
+    ListRefundsFilter,
+    PendingRefundRow,
+    RefundCounts,
+    RefundScanCursor,
+} from './listRefunds.js';
 
 export const bookingsRepository = {
     claimRefundAttempt,

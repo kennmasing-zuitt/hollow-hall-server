@@ -1,5 +1,5 @@
 import { centavosToPesos } from '../../../../../shared/money.js';
-import type { RefundListRecord } from '../../../../bookings/db/booking.types.js';
+import type { RefundListRecord } from '../../../../bookings/service/index.js';
 
 // One row of the admin refunds page, in the shape of the client mock's `toRefundRow`
 // (src/mocks/refunds.js): pesos, the event as `{ id, title }`. `paid` is what the booking cost.

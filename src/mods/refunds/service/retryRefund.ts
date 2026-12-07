@@ -1,6 +1,5 @@
 import { logger } from '../../../core/logger.js';
-import { bookingsService } from '../../bookings/service/index.js';
-import type { RefundListRecord } from '../../bookings/db/booking.types.js';
+import { bookingsService, type RefundListRecord } from '../../bookings/service/index.js';
 import { paymentsService } from '../../payments/service/index.js';
 import { RefundNotFoundError, RefundRetryConflictError } from './errors.js';
 import { exceedsCaptured, refundKey } from './refundKey.js';

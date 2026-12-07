@@ -1,6 +1,6 @@
-import type { ClientSession } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BookingModel, REFUND_STATUSES } from '../booking.model.js';
-import type { RefundListRecord, RefundStatus } from '../booking.types.js';
+import type { BookingRecord, RefundListRecord, RefundStatus } from '../booking.types.js';
 
 export interface ListRefundsFilter {
     status?: RefundStatus;
@@ -52,16 +52,51 @@ export const countRefunds = async (session?: ClientSession): Promise<RefundCount
     return counts;
 };
 
-// Refunds still `pending` that nobody touched since `before`, oldest first (the timer's scan;
-// index `refund.status_1_refund.updatedAt_-1`)
+// Where the timer's scan stopped: the last row's `refund.updatedAt` and `_id`
+export interface RefundScanCursor {
+    updatedAt: Date;
+    id: string;
+}
+
+export interface PendingRefundRow {
+    ref: string;
+    refund: RefundListRecord['refund'];
+    cursor: RefundScanCursor;
+}
+
+// One page of the refunds still `pending` that nobody touched since `before`, oldest first, in the
+// fixed order (refund.updatedAt, _id). `after` is the cursor of the last row of the page before, so
+// a caller can walk ALL of them: a refund that stays `pending` after a step keeps its updatedAt and
+// must not hide the newer ones behind it. Cursor values come from an earlier page, never the client.
+// (Index `refund.status_1_refund.updatedAt_-1` finds the rows; the `_id` tie-break is sorted in
+// memory over the pending set, which is small.)
 export const findPendingRefunds = async (
     before: Date,
     limit: number,
+    after?: RefundScanCursor,
     session?: ClientSession,
-): Promise<{ ref: string; refund: RefundListRecord['refund'] }[]> =>
-    BookingModel.find({ 'refund.status': 'pending', 'refund.updatedAt': { $lt: before } })
+): Promise<PendingRefundRow[]> => {
+    const filter: QueryFilter<BookingRecord> = after
+        ? {
+              'refund.status': 'pending',
+              $or: [
+                  { 'refund.updatedAt': { $gt: after.updatedAt, $lt: before } },
+                  {
+                      'refund.updatedAt': after.updatedAt,
+                      _id: { $gt: new Types.ObjectId(after.id) },
+                  },
+              ],
+          }
+        : { 'refund.status': 'pending', 'refund.updatedAt': { $lt: before } };
+    const rows = await BookingModel.find(filter)
         .select('ref refund')
-        .sort({ 'refund.updatedAt': 1 })
+        .sort({ 'refund.updatedAt': 1, _id: 1 })
         .limit(limit)
         .session(session ?? null)
-        .lean<{ ref: string; refund: RefundListRecord['refund'] }[]>();
+        .lean<{ _id: Types.ObjectId; ref: string; refund: RefundListRecord['refund'] }[]>();
+    return rows.map((row) => ({
+        ref: row.ref,
+        refund: row.refund,
+        cursor: { updatedAt: row.refund.updatedAt, id: String(row._id) },
+    }));
+};

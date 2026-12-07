@@ -1,7 +1,9 @@
 import type { ClientSession } from 'mongoose';
-import { bookingsService } from '../../bookings/service/index.js';
-import type { RefundRecord } from '../../bookings/db/booking.types.js';
-import { REFUND_REASONS } from '../../bookings/db/booking.model.js';
+import {
+    bookingsService,
+    REFUND_REASONS,
+    type RefundRecord,
+} from '../../bookings/service/index.js';
 import { paymentsService } from '../../payments/service/index.js';
 import { RefundNotFoundError } from './errors.js';
 import { refundKey } from './refundKey.js';

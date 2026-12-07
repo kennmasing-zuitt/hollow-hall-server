@@ -59,6 +59,10 @@ export async function advanceRefund(ref: string, now: Date = new Date()): Promis
             : 'idle';
     }
 
+    // TODO(EBS-66): if the provider has forgotten this key after a lost answer, the repeat send is
+    // refused because the payment is already fully refunded. That arrives as ProviderRejectedError
+    // and the refund is marked `failed` although the money went back (safe for money: no second
+    // refund; an admin retry keeps failing). EBS-66/67 should check the provider before a retry.
     let answer: ProviderRefund;
     try {
         answer = refund.providerRefundId

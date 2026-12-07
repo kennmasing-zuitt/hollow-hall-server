@@ -1,7 +1,7 @@
 import type { ClientSession } from 'mongoose';
 import type { BookingRecord, RefundRecord, RefundStatus } from '../db/booking.types.js';
 import { bookingsRepository } from '../db/repository/index.js';
-import type { ListRefundsFilter, RefundClaim } from '../db/repository/index.js';
+import type { ListRefundsFilter, RefundClaim, RefundScanCursor } from '../db/repository/index.js';
 
 // The refund half of the bookings service (EBS-65). The refunds module decides WHEN a refund moves;
 // these are the only writes to `bookings.refund`, each a conditional write that reports whether it
@@ -49,5 +49,6 @@ export const countRefunds = (): ReturnType<typeof bookingsRepository.countRefund
 export const findPendingRefunds = (
     before: Date,
     limit: number,
+    after?: RefundScanCursor,
 ): ReturnType<typeof bookingsRepository.findPendingRefunds> =>
-    bookingsRepository.findPendingRefunds(before, limit);
+    bookingsRepository.findPendingRefunds(before, limit, after);

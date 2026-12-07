@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REFUND_STATUSES } from '../../../../bookings/db/booking.model.js';
+import { REFUND_STATUSES } from '../../../../bookings/service/index.js';
 
 // The client sends every filter, empty when unused: an empty text means "not set".
 const emptyToUndefined = (value: unknown): unknown => (value === '' ? undefined : value);
