@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/kennmasing-zuitt/hollow-hall-server/compare/v1.2.0...v1.3.0) (2026-12-07)
+
+
+### Features
+
+* **docker:** server image and GHCR publish (EBS-106) ([#35](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/35)) ([d8eb9f8](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/d8eb9f83da357076df381d3aea5cc75316ff4dd9))
+* **holds:** defaults round: sign-in and enquiry limits, hold cap, cancel cutoff (EBS-105) ([#32](https://github.com/kennmasing-zuitt/hollow-hall-server/issues/32)) ([ad1d3fd](https://github.com/kennmasing-zuitt/hollow-hall-server/commit/ad1d3fda461826b7fb655af482b59184772fa928))
+
 ## [1.2.0](https://github.com/kennmasing-zuitt/hollow-hall-server/compare/v1.1.0...v1.2.0) (2026-12-07)
 
 
