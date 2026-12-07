@@ -1,4 +1,4 @@
-import { commitStock, reserveStock, returnStock } from './changeStock.js';
+import { commitStock, releaseSold, reserveStock, returnStock } from './changeStock.js';
 import { clearPick } from './clearPick.js';
 import { findById } from './findById.js';
 import { findCurrentPick } from './findCurrentPick.js';
@@ -27,6 +27,7 @@ export const eventsRepository = {
     listFacets,
     listUpcomingListed,
     publish,
+    releaseSold,
     reserveStock,
     returnStock,
     saveEventChecked,
