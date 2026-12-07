@@ -84,3 +84,34 @@ export const commitStock = (
     lines: StockLine[],
     session: ClientSession,
 ): Promise<boolean> => incTiers(eventId, lines, 'sold', session);
+
+// A confirmed booking was cancelled: its sold tickets go back to `remaining`. The update matches
+// only an event whose every named tier still has at least that many sold, so `sold` never goes
+// below 0 and the whole release is all-or-nothing. `false` means nothing changed (statechart rule 2).
+export async function releaseSold(
+    eventId: unknown,
+    lines: StockLine[],
+    session: ClientSession,
+): Promise<boolean> {
+    const perTier = new Map<string, number>();
+    for (const line of lines) perTier.set(line.tierId, (perTier.get(line.tierId) ?? 0) + line.qty);
+    if (perTier.size === 0) return true;
+
+    const inc: Record<string, number> = {};
+    const arrayFilters: Record<string, string>[] = [];
+    const conditions: Record<string, unknown>[] = [];
+    for (const [tierId, qty] of perTier) {
+        const name = `t${arrayFilters.length}`;
+        inc[`tiers.$[${name}].sold`] = -qty;
+        inc[`tiers.$[${name}].remaining`] = qty;
+        arrayFilters.push({ [`${name}.id`]: tierId });
+        conditions.push({ tiers: { $elemMatch: { id: tierId, sold: { $gte: qty } } } });
+    }
+
+    const result = await EventModel.updateOne(
+        { _id: eventId, $and: conditions },
+        { $inc: inc },
+        { session, arrayFilters },
+    );
+    return result.matchedCount === 1;
+}

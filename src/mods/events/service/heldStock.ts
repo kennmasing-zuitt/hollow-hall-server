@@ -32,3 +32,15 @@ export async function commitStock(
         throw new Error(`Stock for event ${String(eventId)} could not be marked sold`);
     }
 }
+
+// A confirmed booking was cancelled (EBS-66): its sold tickets go back to `remaining`. Fails the
+// caller's transaction when a tier is gone or has fewer sold than the booking holds.
+export async function releaseSoldStock(
+    eventId: unknown,
+    lines: StockLine[],
+    session: ClientSession,
+): Promise<void> {
+    if (!(await eventsRepository.releaseSold(eventId, lines, session))) {
+        throw new Error(`Sold stock for event ${String(eventId)} could not be released`);
+    }
+}

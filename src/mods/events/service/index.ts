@@ -3,7 +3,7 @@ import { tierAvailability } from './availability.js';
 import { bookingSnapshot } from './bookingSnapshot.js';
 import { getPick } from './getPick.js';
 import { getPublicEvent } from './getPublicEvent.js';
-import { commitStock, reserveStock, returnStock } from './heldStock.js';
+import { commitStock, releaseSoldStock, reserveStock, returnStock } from './heldStock.js';
 import { holdEvent } from './holdEvent.js';
 import { listUpcoming } from './listUpcoming.js';
 import { searchEvents } from './searchEvents.js';
@@ -22,6 +22,8 @@ export const eventsService = {
     // For the hold view (EBS-61): the live acts, doors time and tiers
     holdEvent,
     listUpcoming,
+    // For the booking cancel (EBS-66): sold tickets go back to `remaining`, in the caller's transaction
+    releaseSoldStock,
     reserveStock,
     returnStock,
     searchEvents,

@@ -1,10 +1,10 @@
 import { centavosToPesos } from '../../../../../shared/money.js';
 import type { BookingRecord } from '../../../db/booking.types.js';
+import { CANCEL_CUTOFF_MS } from '../../../service/cancelCutoff.js';
 
 // The public booking, in the shape of the client mock's `present()` (src/mocks/bookings.js):
 // pesos, flat venue fields, a computed `tier` (the first line), and the cancel window worked out
 // on the server. Never `userId`, `holdId`, `paymentId` or `qrSecret`.
-const CANCEL_CUTOFF_MS = 24 * 60 * 60 * 1000; // a whole-booking cancel closes 24 h before the start
 export const METHOD_LABELS = { gcash: 'GCash', maya: 'Maya', card: 'Card' } as const;
 
 // Only the owner's own record carries the code (findOwnedByRefWithSecret)

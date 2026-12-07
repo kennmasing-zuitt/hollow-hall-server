@@ -30,6 +30,7 @@ npm run verify -- api GET /api/v2/events/pick --expect 200   # after `seed-event
 npm run verify -- api GET /api/v2/admin/enquiries --jar admin --expect 200   # EBS-68; flow enquiries runs the twins (EBS-70 adds the reply twin)
 npm run verify -- api GET /api/v2/admin/refunds --jar admin --expect 200   # EBS-65; flow refunds runs both twins
 npm run verify -- api GET /api/v2/admin/bookings --jar admin --expect 200   # EBS-64; flow bookings runs the five twins
+npm run verify -- api POST /api/v2/bookings/<HHB ref>/cancel --jar cust --expect 200   # EBS-66; flow bookings-cancel runs the twin
 npm run verify -- api GET /api/v3/auth/register --expect 404
 npm run verify -- api GET /api/v1/health --expect 404
 npm run verify -- flow smoke     # steps "v2 falls back to v1 register: 422", "v2 falls back to v1 lookup: 200", "unsupported version: 404", "health not under /api: 404"

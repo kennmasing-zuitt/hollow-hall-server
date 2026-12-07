@@ -47,6 +47,7 @@ npm run verify -- flow events                                  # EBS-58: public 
 npm run verify -- flow admin-events                           # EBS-59: admin events (401/403/CSRF, list, create, PATCH 200/422/409, publish 422/200/409, pick, v2 twins); seeds itself first
 npm run verify -- flow enquiries                              # EBS-68: Skybox enquiries (201 HHE reference, 422, 404, 409, 401, CSRF 403, tier numbers unchanged) and the admin inbox/detail, v2 twins; seeds itself first
 npm run verify -- flow bookings                              # EBS-64: booking reads and CSV export (my list/detail with the QR text for the owner only, admin list/detail/export, filters, 404/403/401/422, v2 twins, reads change nothing, no secret in the log); seeds itself first
+npm run verify -- flow bookings-cancel                       # EBS-66: customer cancel (owner 200, repeat 409, foreign / admin / unknown 404, 401, 403, pending 409, inside 24 h 409, v2 twin, five at once, stock back once, one refund, no secret in the log); seeds itself first
 npm run verify -- flow smoke                                   # health, lookup, register 201/409/422, removed routes 404
 npm run verify -- flow logging                                 # sentinel secrets in URL, headers and body, then reads the server log: none leaked
 npm run verify -- map-check                                    # feature map + flows cover every route (no instance needed)
